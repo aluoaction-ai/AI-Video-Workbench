@@ -1,0 +1,24 @@
+# Dependencies & build caches
+node_modules/
+.build-cache/
+dist/
+
+# Release binaries & archives (attach to GitHub Releases instead of Git history)
+release/
+*.exe
+*.zip
+*.7z
+*.blockmap
+
+# Local runtime & user data (never commit)
+data/
+runtime-data/
+*.env
+*.env.*
+*.log
+*.tmp
+
+# OS metadata
+Thumbs.db
+.DS_Store
+desktop.ini
