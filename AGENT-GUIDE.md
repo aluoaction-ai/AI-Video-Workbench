@@ -1,7 +1,7 @@
 # AI Video Workbench — Agent Architecture & Maintenance Guide (`AGENT-GUIDE`)
 
 > **Target Audience**: AI Coding Agents (Antigravity, Claude Code, Codex, GPT Audit Agents) and Automated Workflows inspecting, maintaining, or extending this repository.  
-> **Version**: `2.3.5` | **Platform**: Windows x64 (`Electron 45` + `React 19` + `TypeScript` + `Vite 8`)
+> **Version**: `2.3.6` | **Platform**: Windows x64 (`Electron 45` + `React 19` + `TypeScript` + `Vite 8`) | **Release & Update Repo**: `aluoaction-ai/AI-Video-Workbench`
 
 ---
 
