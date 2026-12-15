@@ -997,3 +997,8 @@
 @media(prefers-reduced-motion:reduce){.studio-shell *{animation-duration:0s!important;transition-duration:0s!important}}
 
 .cli-ports{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
+.version-state {display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:20px;background:var(--raised);color:var(--muted)}
+.version-state::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.version-state[data-state=current]{background:#d7f6e6;color:#086039}
+.version-state[data-state=new]{background:#ffe3e1;color:#ae1f29}
+.version-state[data-state=error]{background:#fff0ce;color:#885000}

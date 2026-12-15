@@ -1,0 +1,18 @@
+.media-stage { position:relative; inset:auto; padding:0; margin:0; border:0; min-width:0; max-width:none; max-height:none; background:#101013; color:#fff; width:100%; height:100%; }
+.media-stage:modal { position:fixed; inset:0; margin:auto; width:min(92vw,1540px); height:86vh; border-radius:16px; overflow:hidden; box-shadow:0 28px 100px #0008; outline:1px solid #ffffff28; }
+.media-stage::backdrop { background:#111118a8; backdrop-filter:blur(7px); }
+.stage-frame { display:flex; position:relative; flex-direction:column; width:100%; height:100%; min-height:0; background:#101013; }
+.stage-scroll { overflow:auto; flex:1; min-height:0; }
+.stage-content { display:flex; align-items:center; justify-content:center; }
+.media-stage .stage-frame .stage-content :is(video,img) { display:block; width:100%; height:100%; max-height:none; object-fit:contain; margin:0; border:0; border-radius:0; background:#101013; }
+.stage-actions { display:flex; gap:5px; position:absolute; z-index:2; top:8px; right:8px; align-items:center; justify-content:flex-end; }
+.media-stage .stage-actions button[title] { color:white!important; display:inline-flex; align-items:center; gap:5px; background:#18181bd9!important; border:1px solid #ffffff30!important; border-radius:8px; min-height:28px; padding:4px 8px; font-size:12px; }
+.media-stage .stage-actions button[title]:hover { background:#494950!important; }
+.stage-actions b {font-weight:500}
+.stage-actions span { font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-right:auto; }
+.media-stage:modal .stage-actions, .stage-frame:fullscreen .stage-actions { position:static; padding:9px 12px; background:#202024; flex:none; }
+.media-stage .stage-frame:fullscreen { width:100vw; height:100vh; }
+.compare .media-stage:not(:modal) .stage-frame:not(:fullscreen) b { display:none; }
+.history-player .media-stage:not(:modal) {height:min(34vh,320px)}
+.studio-shell .asset-thumb-wrap .asset-zoom-btn {opacity:.84; width:26px; height:26px;}
+.studio-shell .asset-thumb-wrap .asset-zoom-btn:hover {opacity:1}

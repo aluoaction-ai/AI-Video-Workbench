@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { MediaViewer } from './media-viewer';
 import { Clipboard, Eye, Image, Link, Play, Plus, RefreshCw, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import type { CanvasPermissionReport, Config, HistoryAction, Project } from '../shared';
 import type { PreviewKind, RemotePage, RemoteRow } from '../remote';
@@ -276,8 +277,8 @@ export function RemoteHistory({ config,local,localEpisode,updated,close,configur
         </div>}
         {asset && <section className="history-player stack settings-card">
           <button onClick={release}>关闭预览</button>
-          {asset.kind === 'video' ? <video key={asset.url} ref={video} src={asset.url} controls preload="metadata"/> :
-            <img key={asset.url} src={asset.url} alt="远端资产预览"/>}
+          <MediaViewer title="历史素材" image={asset.kind==='image'} key={asset.url}>{asset.kind === 'video' ? <video key={asset.url} ref={video} src={asset.url} controls preload="metadata"/> :
+            <img key={asset.url} src={asset.url} alt="远端资产预览"/>}</MediaViewer>
         </section>}
         {takes.rows.map(row => <article className="history-take settings-card stack" key={row.id}>
           <div className="section-heading"><strong>{row.title}</strong><small>{statuses[row.id] || row.state}</small></div>

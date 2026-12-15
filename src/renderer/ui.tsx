@@ -38,7 +38,7 @@ export function Modal({ title, onClose, children, wide, dismissOnBackdrop = true
     const getFocus = () => [...(overlay.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]') ?? [])].filter(element => element.getClientRects().length);
     if (!overlay.current?.contains(document.activeElement)) getFocus()[0]?.focus();
     const listener = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || document.querySelector('[data-combo-menu]') || [...document.querySelectorAll('.overlay')].at(-1) !== overlay.current) return;
+      if (event.defaultPrevented || document.querySelector('.media-stage:modal, [data-combo-menu]') || [...document.querySelectorAll('.overlay')].at(-1) !== overlay.current) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); requestClose(); return; }
       if (event.key !== 'Tab') return;
       const candidates = getFocus();

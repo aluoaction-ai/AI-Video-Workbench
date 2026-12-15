@@ -3,6 +3,8 @@
 !define SHORTCUT_NAME "AI 视频工作台"
 
 !macro customWelcomePage
+  !define MUI_WELCOMEPAGE_TITLE "安装 AI 视频工作台"
+  !define MUI_WELCOMEPAGE_TEXT "将剧本、分镜、参考资产和视频预览放在同一个工作台。$\r$\n$\r$\n首次安装请选择空间充足、可写入的非系统盘目录。升级时请退出工作台并沿用原安装目录，保留同级 data 文件夹。$\r$\n$\r$\n本地看片无需登录。安装完成后可按需添加智能体，再跟随软件内的快速入门绑定工程和网站画布。"
   !insertmacro MUI_PAGE_WELCOME
 !macroend
 
@@ -84,7 +86,7 @@ Function WorkbenchEnvironmentPage
   GetDlgItem $0 $HWNDPARENT 3
   EnableWindow $0 0
 
-  ${NSD_CreateLabel} 0u 0u 100% 20u "工作台已安装。勾选缺少的组件可按需下载，使用 API 时可直接继续。"
+  ${NSD_CreateLabel} 0u 0u 100% 20u "本地看片、网站授权或使用 API 无需勾选。需要 CLI 出词时再安装对应组件。"
   Pop $0
   ${NSD_CreateCheckbox} 0u 23u 100% 11u "Node.js + npm · 正在检测"
   Pop $SetupNode
@@ -92,7 +94,7 @@ Function WorkbenchEnvironmentPage
   Pop $SetupAntigravity
   ${NSD_CreateCheckbox} 0u 53u 100% 11u "Codex CLI · 正在检测"
   Pop $SetupCodex
-  ${NSD_CreateLabel} 0u 68u 100% 16u "勾选 CLI 时，若缺少可用的 Node.js，安装程序也会补装 Node.js。"
+  ${NSD_CreateLabel} 0u 68u 100% 16u "安装 Codex 时会按需补装 Node.js。所有组件也可稍后在设置中心安装。"
   Pop $0
 
   ${NSD_CreateDropList} 0u 85u 144u 16u ""

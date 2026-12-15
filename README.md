@@ -1,6 +1,14 @@
-# AI 视频工作台 v2.3.8
+# AI 视频工作台 v2.3.9
 
-本次提供源码与 Windows x64 热更新文件。适用已安装的 v2.3.7，不包含新安装程序。首次安装可使用 [v2.3.7 稳定版](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/tag/v2.3.7)。
+[下载 Windows x64 安装包](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/download/v2.3.9/AI-Video-Workbench-Setup-2.3.9-x64.exe) · [版本与文件校验](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/tag/v2.3.9) · [源码 ZIP](https://github.com/aluoaction-ai/AI-Video-Workbench/archive/refs/tags/v2.3.9.zip)
+
+## 首次安装与升级
+
+- 首次安装只需一个 Setup.exe。选可写的非系统盘目录，安装完按需勾选 CLI。安装包未签名，请从本仓库下载并核对 SHA-256。
+- 只看本地片段可以跳过所有组件。跟随「快速入门」绑定工程，选择集数，在「视频预览 → 本地」指定素材目录。右上角问号可以重新打开引导。
+- 已安装用户可打开「设置中心 → 软件更新」。旧版如遇代理错误，退出工作台，运行新版安装包，沿用原目录并保留 data。请勿卸载或删除数据目录。
+- 从 v2.3.9 起，官方正式版默认自动下载，重启安装需本人确认。绿色表示已是最新，红色表示有新版，无法核验时单独提示。更新网络独立，首选线路不可用时尝试直连 GitHub。
+- 此版本修复公网 IPv4 视频和封面误拦截。网站、本地和历史画布片段支持居中弹窗与全屏播放。素材原图支持缩放。
 
 ## 连接与预览
 
@@ -15,9 +23,9 @@
 - 在「环境与网络」可为 Codex、Antigravity、CLI 更新分别填写本机 HTTP 代理端口。留空跟随工作台。可按需下载 [IP 出口稳定器](https://github.com/aluoaction-ai/app-exit-router/releases/latest)，无须预装。点击右下角查看两条线路。通用探测 IP 与目标服务的真实出口可能不同。
 - 更新独立版 CLI 后重新读取模型目录，保留手动输入。模型列表读取不发送推理请求。
 
-## 已安装用户手动热更
+## 数据与备份
 
-先退出工作台及托盘进程。下载本版本的 app.asar、icon.ico 和 SHA256SUMS.txt，校验一致后备份原 resources/app.asar 与 icon.ico。仅替换安装目录中这两个文件，不改动 data。桌面快捷方式的图标可指向安装目录下的 icon.ico。需要回退时，退出后恢复旧文件。不要把本机配置、项目、密钥或授权数据提交到 GitHub。
+升级前可在工作台完全退出后备份安装目录。请勿将个人工程、账号、密钥、授权或 data 提交到 GitHub。
 
 ## 开发与验证
 

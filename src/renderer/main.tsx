@@ -155,11 +155,11 @@ function App() {
   useEffect(() => {
     const offScan = window.workbench.on('scan', setScan);
     const offUpdate = window.workbench.on('update', raw => {
-      const next = raw as { phase?: string; target?: string };
+      const next = raw as { phase?: string; target?: string; manualTag?: string };
       if (next?.phase === 'available' && next.target && notifiedUpdateRef.current !== next.target) {
         notifiedUpdateRef.current = next.target;
         toast.info('发现新版本 v' + next.target, {
-          description: '可前往「设置中心 → 软件更新」一键下载并重启安装。',
+          description: next.manualTag?'手动热更新可在「软件更新」中查看发行说明。':'可前往「设置中心 → 软件更新」一键下载并重启安装。',
           duration: 9000,
           action: { label: '去更新', onClick: () => setTab('updates') },
         });

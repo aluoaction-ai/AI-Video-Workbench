@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { toast } from 'sonner';
-import { ArrowLeft, ArrowRight, BookOpen, Boxes, Cable, Check, CircleHelp, Clapperboard, Film, FolderOpen, History, Layers3, Settings2, ShieldCheck, Sparkles, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Boxes, Cable, Check, CircleHelp, Clapperboard, Film, FolderOpen, History, Layers3, Settings2, Sparkles } from 'lucide-react';
 import { Modal } from './ui';
 
 export function HelpTip({ text, onClick, label = '查看说明' }: { text: string; onClick?: () => void; label?: string }) {
@@ -19,71 +19,54 @@ export function HelpTip({ text, onClick, label = '查看说明' }: { text: strin
 
 const wizardSteps = [
   {
-    id: 'welcome',
-    badge: '概览',
-    icon: Sparkles,
-    title: '欢迎使用 AI 视频工作台',
-    subtitle: '专为短剧 AI 生视频（Seedance 2.5 / HappyWan / Wan 3.0）打造的本地一体化生产工作台',
-    highlights: [
-      { icon: Zap, title: '极致省额度架构', desc: '目录监听、资产归类、整剧剧本切分、画布状态同步与视频播放全部由本地代码/MCP 直连完成（0 CLI 额度），CLI 只花在核心分镜出词上。' },
-      { icon: ShieldCheck, title: '生产级防御保障', desc: '4 层防重复上传锁（含 20MB 大图自动压缩防 413）、严格禁止覆盖旧视频窗口、本地隐藏与远端删除彻底分离。' },
-      { icon: Layers3, title: '全链路闭环', desc: '左侧管资产剧本 → 中间填词并发提交（最高 20 并发）→ 右侧智能体出词 + 零额度实时审片与批量下载。' },
+    id: 'welcome', badge:'开始使用', icon: Sparkles,
+    title:'你想先做什么？',
+    subtitle:'可以先看本地视频，之后再连接 AI 和在线画布。点击上方步骤可随时跳转。',
+    highlights:[
+      {icon:FolderOpen,title:'只看本地片段',desc:'绑定工程，选择集数，打开右侧「本地」。无需安装 CLI 或登录网站。'},
+      {icon:Film,title:'查看网站成片',desc:'接入画布 MCP 并完成网页授权，关联对应分集，即可看片和下载。'},
+      {icon:Layers3,title:'从剧本做分镜',desc:'导入剧本，选择角色、场景和音色，让智能体辅助出词。提交生成需要本人确认。'},
     ],
   },
   {
-    id: 'connect',
-    badge: '接入引擎',
-    icon: Cable,
-    title: '接入出词 CLI 与 DramaTV 画布 MCP',
-    subtitle: '仅需 2 分钟完成一次配置，后续长期自动保持连接',
-    bullets: [
-      '出词引擎：进入「设置中心 → 引擎与连接」，可使用本机已登录的 Antigravity CLI / Codex CLI，或添加任意 OpenAI / Anthropic / Gemini 兼容 API。',
-      '一键配置画布 MCP：进入「设置中心 → MCP 服务器 → 粘贴官方提示词一键添加 MCP」，直接粘贴官方配置 JSON、URL 或命令即可 0 额度本地提取，保存后自动拉起浏览器完成 OAuth 网页授权。',
-      '代理兼容：如本机使用代理或 Clash TUN 模式，在「环境与网络」点击「一键读取 Windows 系统代理」即可同时打通 MCP 与视频流预览。',
+    id:'connect',badge:'连接服务',icon:Cable,title:'根据需要接入服务',
+    subtitle:'只使用网页画布时可以跳过 CLI。网络设置不会修改系统代理。',
+    bullets:[
+      '网站片段 · 在「MCP 服务器」粘贴平台接入指令或 https://www.dramaly.com/canvas-agent/mcp，核对后点击浏览器授权，在官网同意。',
+      '智能体 · 在「环境与网络」检查 Codex 或 Antigravity，再到「引擎与连接」登录其中一个。也可以直接配置兼容 API。',
+      '连接失败 · 检查代理端口。国内画布可单独设置直连，重新测试授权。模型调用可能产生费用。',
     ],
   },
   {
-    id: 'project',
-    badge: '工程剧本',
-    icon: FolderOpen,
-    title: '绑定本地工程与一次性导入整剧剧本',
-    subtitle: '只认 EPXX/资产，整剧剧本传一次即绑定全部分集',
-    bullets: [
-      '点击顶部「绑定本地工程」选择短剧根目录；工作台会自动识别 EP01 / 第1集 下的「资产」目录，自动忽略剪辑工程与 EP05-S1-xxx 等剪辑素材目录。',
-      '切换到左侧「本集剧本」→ 点「上传整剧剧本」，本地代码毫秒级按 第X集 / EPXX 自动切分绑定全集（0 CLI 额度）；单集可随时用「覆盖本集子剧本」单独替换。',
-      '剧本阅读区自带可展开的「承接上一集尾声 / 衔接下一集开场」，不同分集剧情不再割裂。',
+    id:'project',badge:'绑定工程',icon:FolderOpen,title:'选择包含各集文件夹的上级目录',
+    subtitle:'例如选择「我的短剧」，再从顶栏切换 EP01。目录不一致时可以调整映射。',
+    bullets:[
+      '在「本集剧本」上传整剧或补充单集。素材缩略图右下角的放大镜可以查看原图。',
+      '在「视频预览 → 本地」点击文件夹，指定本集视频位置。选用学习规则后，下一集会沿用相同目录结构。',
     ],
-    tree: `我的短剧工程/
-├── 资产/                 ← （可选）全剧通用角色 / 道具 / 音色
+    tree:`我的短剧/
 ├── EP01/
-│   ├── 资产/             ← ✅ 自动监听并按 16:9 完整缩略图展示
-│   ├── 工程/             ← ⏭ 自动忽略（剪辑工程）
-│   └── 素材/             ← ⏭ 自动忽略（剪辑素材）
+│   ├── 资产/   角色、场景、道具、站位图、音色
+│   └── 素材/   已下载的视频
 └── EP02/
-    └── 资产/             ← ✅ 拖入新图自动刷新归类`,
+    └── 素材/`,
   },
   {
-    id: 'generate',
-    badge: '上传生成',
-    icon: Clapperboard,
-    title: '防重上传资产 · 预设记忆 · 20 并发开新窗生成',
-    subtitle: '支持逐段填完立刻提交，也支持一键勾选多段批量并发齐发',
-    bullets: [
-      '匹配分集画布：点左侧栏「MCP 历史画布」选择项目并「一键匹配全部分集画布」；左侧资产库支持单栏「全选本栏」并自动批量防重上传（已上传自动复用，绝不传重）。',
-      '永久记住生视频预设：在镜头卡片下方选择模型（如 Seedance 2.5 4–30s、HappyWan 2–45s）、输入模式、画幅、画质、时长与音频开关，自动保存下次直接复用。',
-      '逐段秒发 & 批量并发：点「确认生成视频」立刻发到画布新开窗口（最高 20 并发不排队，绝不篡改旧窗口）；或点镜头顶部「批量并发」一次勾选最多 20 段齐发。',
+    id:'generate',badge:'分镜与画布',icon:Clapperboard,title:'先核对集数，再确认生成',
+    subtitle:'只想审片时，关联分集后可直接跳到下一步。',
+    bullets:[
+      '在「MCP 历史画布」选择网站项目，匹配本地分集。核对画布标题与操作权限。',
+      '从剧本拆段或手动添加镜头，勾选素材，使用「智能体出词」并将提示词填入目标镜头。可在任务队列查看进度和停止任务。',
+      '检查画布引用、模型、时长、画幅和音频。单段与批量生成都需在确认框再次确认，可能消耗平台额度。不确定时请取消。',
     ],
   },
   {
-    id: 'review',
-    badge: '审片下载',
-    icon: Film,
-    title: '实时审片、画布整理与多选批量下载',
-    subtitle: '横/竖屏视频自动适配，选中成片一键保存到桌面或指定目录',
-    bullets: [
-      '零额度实时看片：右侧「视频预览 → 网站片段」每 8 秒自动同步生成中与已完成视频，播放器自动识别竖屏（9:16）与横屏（16:9），支持「竖排列表 / 卡片网格」双视图切换。',
-      '多选批量下载：点「多选下载」勾选任意多条视频，一键「下载到桌面」或「选文件夹」批量保存 MP4。',
-      '画布整理与权限边界：工具栏支持「整理画布（按连线拓扑排版）」与「按镜分组（自动框入 镜01 等分组）」；注：当前 DramaTV 官方 MCP 未开放删除节点接口，彻底删除画布节点请点顶栏「网页端」操作。',
+    id:'review',badge:'审片与更新',icon:Film,title:'打开片段，切换到居中或全屏',
+    subtitle:'弹窗可收回右栏，按 Esc 退出全屏。播放不需要调用出词模型。',
+    bullets:[
+      '在「网站片段」或「本地」选择视频，点击画面右上角的「弹窗」或「全屏」。网站链接失效时点刷新，重新读取本集片段。',
+      '用「多选下载」保存到指定目录。隐藏只影响本地列表，删除远端节点会改变网站画布。',
+      '「设置中心 → 软件更新」显示当前版本。绿色表示已是最新，红色表示有新版。官方正式版默认自动下载，由你决定何时重启安装。',
     ],
   },
 ] as const;
@@ -102,7 +85,7 @@ export function WorkbenchGuide({ onClose, onSettings, onMcp, onBind, onHistory }
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === wizardSteps.length - 1;
 
-  return <Modal title="AI 视频工作台 · 新手引导向导" onClose={onClose} wide>
+  return <Modal title="AI 视频工作台 · 快速入门" onClose={onClose} wide>
     <div className="dialog-body wizard-shell">
       <nav className="wizard-stepper" aria-label="向导步骤">
         {wizardSteps.map((step, idx) => (
@@ -144,11 +127,15 @@ export function WorkbenchGuide({ onClose, onSettings, onMcp, onBind, onHistory }
             </ul>}
 
             {'tree' in current && <div className="wizard-tree-box">
-              <div className="wizard-tree-head"><Boxes size={14}/><strong>推荐本地工程目录结构</strong><small>只识别 EPXX/资产</small></div>
+              <div className="wizard-tree-head"><Boxes size={14}/><strong>推荐本地工程目录结构</strong><small>示例，可调整</small></div>
               <pre className="terminal-log" style={{ margin: 0 }}>{current.tree}</pre>
             </div>}
 
             <div className="wizard-quick-links">
+              {current.id === 'welcome' && <>
+                <button type="button" className="primary" onClick={onBind}><FolderOpen size={14}/>绑定工程</button>
+                <button type="button" onClick={onMcp}><Cable size={14}/>连接网站</button>
+              </>}
               {current.id === 'connect' && <>
                 <button type="button" onClick={onSettings}><Settings2 size={13}/>前往环境与 CLI 设置</button>
                 <button type="button" className="primary" onClick={onMcp}><Cable size={13}/>前往一键配置 MCP</button>
@@ -160,7 +147,7 @@ export function WorkbenchGuide({ onClose, onSettings, onMcp, onBind, onHistory }
                 <button type="button" className="primary" onClick={onHistory}><History size={13}/>打开 MCP 历史画布匹配分集</button>
               </>}
               {current.id === 'review' && <>
-                <button type="button" onClick={onSettings}><BookOpen size={13}/>外观主题与字体设置</button>
+                <button type="button" onClick={onSettings}><BookOpen size={13}/>环境与网络设置</button>
                 <button type="button" className="primary" onClick={onBind}><Clapperboard size={13}/>绑定工程开始制作</button>
               </>}
             </div>
@@ -169,7 +156,7 @@ export function WorkbenchGuide({ onClose, onSettings, onMcp, onBind, onHistory }
       </div>
 
       <div className="wizard-footer">
-        <button type="button" className="text-button" onClick={onClose}>稍后从右上角「?」随时查看</button>
+        <button type="button" className="text-button" onClick={onClose}>跳过引导</button>
         <div className="actions">
           {!isFirst && <button type="button" onClick={() => setStepIndex(i => Math.max(0, i - 1))}><ArrowLeft size={14}/>上一步</button>}
           {!isLast

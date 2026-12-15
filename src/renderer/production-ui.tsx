@@ -1,3 +1,4 @@
+import { MediaViewer } from './media-viewer';
 import { ClipPicker, type ClipListing } from './clip-picker';
 import { Choice, Combo } from './combo';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -384,12 +385,12 @@ function Media({ result, rate, loop, onAspect, deferred }: { deferred?:boolean; 
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => { if (ref.current) ref.current.playbackRate = rate; }, [rate, result.id]);
   if (!result.url) return <div className="missing-result">缓存文件不可用</div>;
-  return <video ref={ref} key={result.id} controls loop={loop} preload={deferred?'none':'metadata'} src={result.url}
+  return <MediaViewer title={result.localSource?.split(/[\\/]/).at(-1) || segmentLabel(result)}><video ref={ref} key={result.id} controls loop={loop} preload={deferred?'none':'metadata'} src={result.url}
     onLoadedMetadata={e => {
       e.currentTarget.playbackRate = rate;
       const w = e.currentTarget.videoWidth, h = e.currentTarget.videoHeight;
       if (w && h && onAspect) onAspect(h > w * 1.1 ? 'portrait' : Math.abs(w - h) / Math.max(w, h) <= 0.1 ? 'square' : 'landscape');
-    }}/>;
+    }}/></MediaViewer>;
 }
 
 function defaultWebUrl(config: Config, project?: Project, episode?: string) {
@@ -725,6 +726,7 @@ export function Preview({ accessTick, scan, onMcp, config, project, episode, res
       const seq=syncSeq.current;
       const url = await invoke<string>('history:media', remoteReady, row.id, 'video');
       if(seq!==syncSeq.current)return;
+      setRemoteError('');
       setRemoteMedia({ id: row.id, url });
     } catch (error) { notify(message(error), true); }
   }
@@ -809,18 +811,18 @@ export function Preview({ accessTick, scan, onMcp, config, project, episode, res
         {episodeCanvasJobs.map(job => <div className="feedback" key={job.id} role="status">
           <LoaderCircle size={13}/> <strong>{job.spec.segment ? segmentLabel(job.spec.segment) : episode}</strong> · {job.detail}
         </div>)}
-        {remoteError && <div className="feedback" role="alert">{remoteError} <button onClick={onMcp}>连接与授权</button></div>}
+        {remoteError && <div className="feedback" role="alert">{remoteError} <button disabled={remoteBusy} onClick={()=>void refreshRemote()}>刷新片段</button>{/401|授权|认证|登录/.test(remoteError)&&<button onClick={onMcp}>连接与授权</button>}</div>}
         {linked && historyServer ? <>
           {epLink?.access === 'readonly' && <small className="muted" style={{ color: '#c46a1d' }}><Eye size={11}/> 仅观察权限：可零额度看片，不可导入素材或新建窗口</small>}
           {generatingCount > 0 && <small className="muted"><LoaderCircle size={11}/> {generatingCount} 个视频生成中（每 8 秒自动同步，0 CLI 额度）</small>}
 
           <div className={'viewfinder adaptive ' + (remoteMedia ? 'has-result ' + videoAspect : 'is-empty')}>
-            {remoteMedia ? <div className="media-slot"><video ref={remoteVideo} onError={()=>setRemoteError('视频链接失效或线路不可达，点击刷新重新读取。')} key={remoteMedia.url} src={remoteMedia.url} controls loop={loop} preload="metadata"
+            {remoteMedia ? <div className="media-slot"><MediaViewer title={remoteRows.find(r=>r.id===remoteMedia.id)?.title || episode}><video ref={remoteVideo} onError={e=>{if(e.currentTarget.error?.code!==1)setRemoteError(e.currentTarget.error?.code===3?'视频解码失败，请尝试下载后播放。':'视频读取失败，请刷新片段后重试。')}} key={remoteMedia.url} src={remoteMedia.url} controls loop={loop} preload="metadata"
               onLoadedMetadata={e => {
                 e.currentTarget.playbackRate = rate;
                 const w = e.currentTarget.videoWidth, h = e.currentTarget.videoHeight;
                 if (w && h) setVideoAspect(h > w * 1.1 ? 'portrait' : Math.abs(w - h) / Math.max(w, h) <= 0.1 ? 'square' : 'landscape');
-              }}/></div> : <span className="viewfinder-placeholder"><Crosshair size={18}/><small>{remoteRows.length ? '点选下方视频播放' : '本集画布暂无视频'}</small></span>}
+              }}/></MediaViewer></div> : <span className="viewfinder-placeholder"><Crosshair size={18}/><small>{remoteRows.length ? '点选下方视频播放' : '本集画布暂无视频'}</small></span>}
           </div>
           <div className="preview-tools">
             <Combo aria-label="视频播放倍速" value={rate} onValueChange={value => setRate(Number(value))}>

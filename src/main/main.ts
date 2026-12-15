@@ -230,6 +230,7 @@ else {
     try {
       if (event.senderFrame?.url !== rendererUrl || event.senderFrame.parent ||
           typeof channel !== 'string' || !Array.isArray(values) || !Object.hasOwn(handlers, channel)) throw new Error('调用未获授权');
+      if(channel==='updates:install' && runningJobs().length)throw Error('仍有任务在运行，请完成后再安装更新');
       if(channel==='jobs:add' && ['canvas','batchCanvas'].includes(values[0]?.action)){
         const window=BrowserWindow.fromWebContents(event.sender);
         if(!window || !window.isVisible() || window.isMinimized())throw Error('请返回工作台确认生成');
@@ -296,8 +297,11 @@ else {
     initializeAccounts(kind=>runningJobs().some(job=>job.spec.route===kind));
     quotaPolling=startQuotaPolling(()=>{const window=primaryWindow();return !!window?.isVisible()&&!window.isMinimized();});
     registerMediaProtocol();
-    session.defaultSession.setPermissionRequestHandler((_web, _permission, callback) => callback(false));
-    session.defaultSession.setPermissionCheckHandler(() => false);
+    const localFullscreen = (web: Electron.WebContents | null, permission: string) =>
+      permission === 'fullscreen' && !!web && web === primaryWindow()?.webContents && web.getURL() === rendererUrl;
+    session.defaultSession.setPermissionRequestHandler((web, permission, callback, details) =>
+      callback(details.isMainFrame && localFullscreen(web,permission)));
+    session.defaultSession.setPermissionCheckHandler((web,permission) => localFullscreen(web,permission));
     await createWindow();
     scheduleStartupUpdateCheck();
   }).catch(error => {

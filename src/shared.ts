@@ -57,7 +57,7 @@ export type QuotaIconId = 'arcs' | 'spark' | 'bars' | 'badge' | 'dial';
 export type Appearance = { fps?:60|120; skin: SkinId | 'base' | 'custom'; customSkin: string; wallpaper: string; wallpaperBlur: number; wallpaperOpacity: number; panelsOpacity: number; quotaIcon: QuotaIconId; theme: 'system' | 'light' | 'dark'; accent: 'mono' | 'blue' | 'orange' | 'green'; surface: 'flat' | 'glass' | 'contrast'; font: 'system' | 'yahei' | 'heiti' | 'source-han-serif'; density: 'compact' | 'normal' | 'comfort'; mono: boolean };
 export interface UsageWindow { remaining: number | null; used?: number; reset?: number; minutes?: number; limit?: number }
 export interface Quota { cli: Cli; source: 'official' | 'local'; short?: UsageWindow; week?: UsageWindow; groups?: {name:string;short?:UsageWindow;week?:UsageWindow}[]; account?:CliAccount; plan?:string; checkedAt?:number; online?:boolean; stale?:boolean }
-export type UpdateStatus = { phase: 'idle' | 'unconfigured' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'error'; message: string; version: string; target?: string; percent?: number; source?: string };
+export type UpdateStatus = { manualTag?:string; checkedAt?:number; phase: 'idle' | 'unconfigured' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'error'; message: string; version: string; target?: string; percent?: number; source?: string };
 export type ContextSettings = { compression: number; limits: Record<string, number> };
 export interface Config {
   cliPorts?: Partial<Record<Cli|'update',string>>;
@@ -78,6 +78,7 @@ export interface Config {
   hasCompletedOnboarding: boolean;
   appearance: Appearance;
   updateRepo: string;
+  autoDownloadUpdates?: boolean;
   context: ContextSettings;
   usageLimits: Record<Cli, { day: number; week: number }>;
   quotaRefreshMinutes: number;
@@ -93,7 +94,7 @@ export const defaultConfig: Config = {
   engines: [], servers: [], routes: { identify: '', split: '', prompt: '', canvas: '' },
   hasCompletedOnboarding: false,
   appearance: { fps:60, skin: 'dawn', customSkin: '', wallpaper: '', wallpaperBlur: 6, wallpaperOpacity: 24, panelsOpacity: 96, quotaIcon: 'spark', theme: 'system', accent: 'green', surface: 'flat', font: 'system', density: 'normal', mono: false },
-  updateRepo: '', context: { compression: 70, limits: {} }, usageLimits: { codex: { day: 0, week: 0 }, antigravity: { day: 0, week: 0 } },
+  updateRepo: '', autoDownloadUpdates:true, context: { compression: 70, limits: {} }, usageLimits: { codex: { day: 0, week: 0 }, antigravity: { day: 0, week: 0 } },
   quotaRefreshMinutes: 0, closeBehavior: 'ask',
 };
 export const sources = (config: Config) => config.source === 'custom' ? config : mirrorSources[config.source];

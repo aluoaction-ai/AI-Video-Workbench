@@ -6,10 +6,19 @@ import type { McpServer } from '../shared';
 import type { PreviewKind } from '../remote';
 import { getConfig } from './config';
 
-const blocked = new BlockList();
+// Node also compares IPv4 addresses as IPv4-mapped IPv6. Keep the families
+// separate so rejecting mapped IPv6 literals doesn't reject every public A record.
+const blocked = new BlockList(), blockedV6 = new BlockList();
+export function deniedMediaAddress(ip:string) {
+  switch (isIP(ip)) {
+    case 4: return blocked.check(ip,'ipv4');
+    case 6: return blockedV6.check(ip,'ipv6');
+    default: return true;
+  }
+}
 // Block loopback, RFC1918 LAN, link-local, CGNAT, multicast — DO NOT block 198.18.0.0/15 (Clash/Mihomo TUN Fake-IP range on Windows!)
 for (const subnet of [['0.0.0.0',8],['10.0.0.0',8],['100.64.0.0',10],['127.0.0.0',8],['169.254.0.0',16],['172.16.0.0',12],['192.0.0.0',24],['192.168.0.0',16],['224.0.0.0',3]] as const) blocked.addSubnet(subnet[0],subnet[1]);
-for (const subnet of [['::',128],['::1',128],['fc00::',7],['fe80::',10],['ff00::',8],['2001:db8::',32],['::ffff:0:0',96]] as const) blocked.addSubnet(subnet[0],subnet[1],'ipv6');
+for (const subnet of [['::',128],['::1',128],['fc00::',7],['fe80::',10],['ff00::',8],['2001:db8::',32],['::ffff:0:0',96]] as const) blockedV6.addSubnet(subnet[0],subnet[1],'ipv6');
 const records = new Map<string,{ direct:boolean; url:string; kind:PreviewKind; origin:string; headers:Record<string,string>; controller:AbortController; active:number }>();
 let activeStreams = 0;
 export function previewMetrics() { return { tokens:records.size, streams:activeStreams }; }
@@ -32,13 +41,12 @@ async function pin(url: URL, origin: string, useProxy = false) {
   const hostname = url.hostname.replace(/^\[|\]$/g,'');
   if (hostname === 'localhost' || hostname.endsWith('.localhost')) throw new Error('预览地址不可访问');
   if (isIP(hostname)) {
-    const family = isIP(hostname) === 6 ? 'ipv6' : 'ipv4';
-    if (url.origin !== origin && blocked.check(hostname, family)) throw new Error('预览地址不可访问');
+    if (url.origin !== origin && deniedMediaAddress(hostname)) throw new Error('预览地址不可访问');
     return undefined;
   }
   if (url.origin === origin || useProxy) return undefined;
   const addresses = await lookup(hostname,{all:true});
-  if (!addresses.length || addresses.some(item => blocked.check(item.address,item.family === 4 ? 'ipv4' : 'ipv6'))) throw new Error('预览地址不可访问');
+  if (!addresses.length || addresses.some(item => deniedMediaAddress(item.address))) throw new Error('预览地址不可访问');
   return new Agent({connect:{lookup: (_host, options, callback) => {
     const match = options.family ? addresses.filter(item => item.family === options.family) : addresses;
     if (!match.length) { callback(new Error('预览 DNS 地址无可用协议'),''); return; }

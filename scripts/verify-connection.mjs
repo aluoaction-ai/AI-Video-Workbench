@@ -11,7 +11,7 @@ const workspace=fs.realpathSync('.build-cache');
 const dir=fs.mkdtempSync(path.join(workspace,'connection-qa-'));
 const file=path.join(dir,'connection.cjs');
 process.env.PORTABLE_EXECUTABLE_DIR=dir;
-buildSync({stdin:{resolveDir:process.cwd(),contents:"export * from './src/main/mcp-config';export * from './src/main/mcp-oauth';export * from './src/main/mcp';export * from './src/main/read-only-tools';export * from './src/theme';"},external:['electron'],platform:'node',bundle:true,loader:{'.md':'text'},outfile:file});
+buildSync({stdin:{resolveDir:process.cwd(),contents:"export * from './src/main/mcp-config';export * from './src/main/mcp-oauth';export * from './src/main/mcp';export * from './src/main/read-only-tools';export * from './src/theme';export * from './src/main/release-info';export * from './src/main/remote-preview';"},external:['electron'],platform:'node',bundle:true,loader:{'.md':'text'},outfile:file});
 const orig=Module._load;
 const store={isEncryptionAvailable:()=>true,encryptString:v=>Buffer.from(v),decryptString:b=>b.toString()};
 Module._load=(name,...rest)=>name==='electron'?{
@@ -19,6 +19,15 @@ Module._load=(name,...rest)=>name==='electron'?{
   protocol:{registerSchemesAsPrivileged(){}},safeStorage:store
 }:orig(name,...rest);
 const m=Module.createRequire(import.meta.url)(file);
+for(const address of ['60.188.78.46','61.164.147.36','2001:4860:4860::8888']) assert.equal(m.deniedMediaAddress(address),false,address);
+for(const address of ['127.0.0.1','10.0.0.1','169.254.169.254','172.16.2.1','192.168.1.1','::1','fe80::1','::ffff:127.0.0.1','fc00::1','0.0.0.0','not-an-address']) assert.equal(m.deniedMediaAddress(address),true,address);
+const versions=[{tag_name:'v2.3.9',assets:[{name:'setup.exe'},{name:'latest.yml'}]},
+  {tag_name:'v2.4.0-beta',prerelease:true,assets:[]},{tag_name:'v3.0.0',draft:true,assets:[]}];
+assert.deepEqual(m.releaseInfo(versions,'2.3.8'),{tag:'v2.3.9',version:'2.3.9',newer:true,manual:false});
+assert(!m.releaseInfo(versions,'2.3.9').newer);
+assert(m.releaseInfo([{tag_name:'v2.3.10-hotfix.1',prerelease:true,assets:[{name:'app.asar'}]},...versions],'2.3.9').manual);
+assert.throws(()=>m.releaseInfo([], '2.3.9'));
+console.log('PASS: separate IP families, public CDN and private ranges, stable and manual update selection.');
 const grants={exchanges:0};
 const rpc=packet=>{
   if(packet.method==='initialize')return {protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'fixture',version:'1'}};

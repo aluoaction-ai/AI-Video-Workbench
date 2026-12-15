@@ -1,6 +1,7 @@
 import { Choice, Combo } from './combo';
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { MediaViewer } from './media-viewer';
 import { ArrowLeftRight, CheckSquare, Cloud, CloudUpload, Eye, FileUp, Headphones, LoaderCircle, Lock, ShieldCheck, Square, Unlock, Upload, Boxes, ChevronDown, FileText, FolderOpen, Image, Plus, RefreshCw, Search, Sparkles, Trash2, X, ZoomIn } from 'lucide-react';
 import { roles, type Asset, type AssetRole, type CanvasAccess, type EpisodeInfo, type Mapping, type Project } from '../shared';
 import { invoke, message } from './client';
@@ -387,13 +388,9 @@ export const AssetLibrary = memo(function AssetLibrary({ project, episode, view,
         </details>}
       </div>
     </div>}
-    {zoomAsset && <Modal title={zoomAsset.name} onClose={() => setZoomAsset(undefined)} wide><div className="dialog-body asset-lightbox">
-      <img src={zoomAsset.url} alt={zoomAsset.name}/>
-      <div className="asset-lightbox-meta">
-        <span>{roles[zoomAsset.role]}</span>
-        <small className="muted break-all">{zoomAsset.path}</small>
-      </div>
-    </div></Modal>}
+    {zoomAsset && <MediaViewer image title={roles[zoomAsset.role]+' · '+zoomAsset.name} onDismiss={()=>setZoomAsset(undefined)}>
+      <img src={zoomAsset.url} alt={zoomAsset.name} title={zoomAsset.path}/>
+    </MediaViewer>}
     {noteEditor && <Modal title="编辑音色说明" onClose={() => setNoteEditor(undefined)}><div className="dialog-body stack">
       <Field label="音色备注"><textarea rows={5} maxLength={1800} value={noteEditor.text} onChange={e => setNoteEditor({ ...noteEditor, text: e.target.value })}/></Field>
       <button className="primary" onClick={() => { onNote(noteEditor.file, noteEditor.text); setNoteEditor(undefined); }}>保存音色说明</button>

@@ -10,6 +10,10 @@ export function UpdatesPanel({ config, save, notify }: { config: Config; save(pa
   const [repo, setRepo] = useState(config.updateRepo);
   const [status, setStatus] = useState<UpdateStatus>();
   const [busy, setBusy] = useState(false);
+  const checking=busy && status?.phase!=='downloading' && status?.phase!=='ready' || status?.phase==='checking';
+  const newer=!!status?.target && ['available','downloading','ready'].includes(status.phase);
+  const badge=checking?'检查中':newer?'有新版本':status?.phase==='current'?'已是最新':status?.phase==='error'?'未核验':'待检查';
+  const locked=busy || status?.phase==='checking' || status?.phase==='downloading';
   useEffect(() => {
     const off = window.workbench.on('update', setStatus);
     void invoke<UpdateStatus>('updates:status').then(setStatus).catch(error => notify(message(error), true));
@@ -20,20 +24,29 @@ export function UpdatesPanel({ config, save, notify }: { config: Config; save(pa
     try {
       if (action === 'check' && config.updateRepo !== repo.trim()) await save({ updateRepo: repo.trim() });
       const result = await invoke<UpdateStatus | undefined>('updates:' + action);
-      if (result) setStatus(result);
+      if (result && action!=='check') setStatus(result);
+      if (action==='check' && result) {
+        notify(result.message, result.phase==='error');
+        setStatus(await invoke<UpdateStatus>('updates:status'));
+      }
     } catch (error) { notify(message(error), true); } finally { setBusy(false); }
   }
   return <div className="settings-card stack">
-    <div className="section-heading"><h2>软件更新</h2><span className="status">当前版本 {status?.version ?? '—'}</span></div>
+    <div className="section-heading"><h2>软件更新</h2><span className="version-state" data-state={checking?'pending':newer?'new':status?.phase} aria-live="polite">v{status?.version ?? '—'} · {badge}</span></div>
     <Field label="GitHub Releases 仓库" hint="默认内置官方开源源：aluoaction-ai/AI-Video-Workbench（留空即使用内置源，也可自定义其他 owner/repository）。">
-      <input value={repo} onChange={e => setRepo(e.target.value)} placeholder="aluoaction-ai/AI-Video-Workbench" disabled={busy}/>
+      <input value={repo} onChange={e => setRepo(e.target.value)} placeholder="aluoaction-ai/AI-Video-Workbench" disabled={locked}/>
     </Field>
     {status?.source && <small>当前更新源 · {status.source}</small>}
-    <p role="status">{status?.message}{status?.target ? ' · ' + status.target : ''}</p>
+    <label className="check"><input type="checkbox" checked={config.autoDownloadUpdates!==false}
+      onChange={e=>void save({autoDownloadUpdates:e.target.checked}).catch(err=>notify(message(err),true))}/>自动下载官方正式版，安装前由我确认</label>
+    <p role="status">{status?.message}{status?.target ? ' · ' + status.target : ''}
+      {status?.checkedAt && <small> · {new Date(status.checkedAt).toLocaleTimeString()}</small>}
+      {status?.phase==='downloading' && <strong> · {Math.floor(status.percent??0)}%</strong>}</p>
     {status?.phase === 'downloading' && <progress aria-label="更新下载进度" value={status.percent ?? 0} max={100}/>}
     <div className="actions wrap">
-      <button disabled={busy} onClick={() => void run('check')}><RefreshCw size={15}/>检查更新</button>
-      <button disabled={busy || status?.phase !== 'available'} onClick={() => void run('download')}><Download size={15}/>下载</button>
+      <button disabled={locked || (status?.phase==='ready' && repo.trim()===config.updateRepo)} onClick={() => void run('check')}><RefreshCw className={checking?'spin':''} size={15}/>{checking?'检查中…':'检查更新'}</button>
+      {status?.manualTag ? <button onClick={()=>void invoke('shell:openWeb','https://github.com/'+status.source+'/releases/tag/'+status.manualTag)}>查看手动更新</button> :
+      <button disabled={locked || status?.phase !== 'available'} onClick={() => void run('download')}><Download size={15}/>下载</button>}
       <button className="primary" disabled={busy || status?.phase !== 'ready'} onClick={() => void run('install')}><Rocket size={15}/>重启安装</button>
     </div>
     <div className="feedback stack" style={{ marginTop: 4 }}>
@@ -45,7 +58,7 @@ export function UpdatesPanel({ config, save, notify }: { config: Config; save(pa
           <button type="button" className="text-button" onClick={() => void invoke('clipboard:write', 'aluo0625@qq.com').then(() => notify('已复制开发者邮箱：aluo0625@qq.com')).catch(() => notify('复制失败', true))}>
             <Copy size={12}/>复制邮箱
           </button>
-          <button type="button" className="text-button" onClick={() => void invoke('shell:openWeb', 'https://github.com/aluoaction-ai/AI-Video-Workbench/releases').catch(error => notify(message(error), true))}>
+          <button type="button" className="text-button" onClick={() => void invoke('shell:openWeb', 'https://github.com/'+(status?.source||'aluoaction-ai/AI-Video-Workbench')+'/releases').catch(error => notify(message(error), true))}>
             <ExternalLink size={12}/>GitHub 发行页
           </button>
         </div>
