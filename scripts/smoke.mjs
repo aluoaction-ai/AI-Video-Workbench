@@ -156,7 +156,13 @@ function rpc(input) {
 }
 const grants={client:null,challenge:'',stateRejected:false,exchanges:0};
 let proxyMedia=false;
+let catalogReads=0;
 const service = createServer(async (req, res) => {
+  if(req.method==='GET'&&req.url==='/v1/models'){
+    if(req.headers.authorization==='Bearer qa-catalog-key')catalogReads++;
+    res.writeHead(200,{'Content-Type':'application/json'});
+    res.end(JSON.stringify({data:[{id:'catalog-test-model'}]}));return;
+  }
   if(req.url?.startsWith('/oauth/')||req.url?.startsWith('/.well-known/oauth'))return oauthMock(req,res);
   if (req.url === '/sse' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
@@ -355,6 +361,10 @@ const env = { ...process.env, TEMP: hostTemp, TMP: hostTemp, TMPDIR: hostTemp };
 delete env.PORTABLE_EXECUTABLE_DIR;
 delete env.ELECTRON_RUN_AS_NODE;
 if (development) env.PORTABLE_EXECUTABLE_DIR = directory;
+if(vault234){
+  env.CODEX_HOME=path.join(directory,'test-native-codex');
+  await mkdir(env.CODEX_HOME,{recursive:true});
+}
 if (noTools) {
   for (const key of Object.keys(env)) {
     if (/^(?:path|nvm_symlink|programw6432|programfiles|appdata|localappdata)$/i.test(key)) delete env[key];
@@ -778,8 +788,9 @@ async function verifyVault234() {
     "if(codex&&args.includes('app-server')){const io=createInterface({input:process.stdin});for await(const line of io){const request=JSON.parse(line);if(request.id===undefined)continue;",
     " event(request.method);if(request.method==='account/rateLimits/read')await delay(300);",
     " if(request.method!=='initialize'&&(flag('expired-')||(!auth&&!key))){console.log(JSON.stringify({id:request.id,error:{code:401,message:'Not logged in'}}));continue;}",
-    " const bucket={usedPercent:35,windowDurationMins:300,resetsAt:Math.trunc(Date.now()/1000)+3600};",
-    " const result=request.method==='account/rateLimits/read'?{rateLimits:{planType:'plus',primary:bucket,secondary:{...bucket,windowDurationMins:10080}}}:request.method==='model/list'?{data:[{model:'fixture'}]}:{};",
+    " if(request.method==='account/read'){console.log(JSON.stringify({id:request.id,result:{account:{type:'chatgpt'}}}));continue;}",
+    " const bucket={usedPercent:flag('alternate-')?63:35,windowDurationMins:300,resetsAt:Math.trunc(Date.now()/1000)+3600};",
+    " const result=request.method==='account/rateLimits/read'?{rateLimits:{planType:'plus',primary:bucket,secondary:{...bucket,windowDurationMins:10080}}}:request.method==='model/list'?{data:[{model:id==='test-native-codex'?'gpt-6.3-astra':'fixture'}]}:{};",
     " console.log(JSON.stringify({id:request.id,result}));}process.exit();}",
     "process.exit(1);",
   ].join('\n'));
@@ -865,7 +876,7 @@ async function verifyVault234() {
   await checking;
   assert.equal((await invoke('accounts:list')).active.codex,codex.id);
   await invoke('quota:list',true);
-  await evaluate("document.querySelector('[aria-label=\"CLI 额度状态环\"]').click();true");
+  await evaluate("document.querySelector('[aria-label=\"CLI 额度状态\"]').click();true");
   await waitFor(()=>evaluate("document.querySelector('.quota-portal')?.textContent.includes('窗口已到期待刷新')"));
   assert(await evaluate("document.querySelector('[data-provider=antigravity]')?.textContent.includes('Claude & GPT')"));
   assert(await evaluate("document.querySelector('[data-provider=antigravity] .quota-meter[data-health=empty]')?.textContent.includes('0%')"));
@@ -948,6 +959,8 @@ async function verifyVault234() {
   const querySelector=JSON.stringify('[data-account-id="'+agyAlt.id+'"]');
   const queryButton='[...(document.querySelector('+querySelector+')?.querySelectorAll("button")??[])].find(e=>e.textContent==="查额度")';
   await waitFor(()=>evaluate('!!('+queryButton+')'));
+  // The settings tab probes the active CLI under the same account lock.
+  await delay(800);
   await evaluate(queryButton+'.click();true');
   await waitFor(()=>evaluate("document.querySelector('[aria-label=备用账号额度]')?.textContent.includes('Claude & GPT')"));
   await evaluate("document.querySelector('[aria-label=备用账号额度] button[title=关闭]').click();true");
@@ -979,6 +992,24 @@ async function verifyVault234() {
     await invoke('quota:list',true,entry.cli);
     assert.deepEqual(await trace(),beforeInactive);
   }
+  const nativeFile=path.join(env.CODEX_HOME,'auth.json');
+  const placeholder=JSON.stringify({fixture:true});
+  await writeFile(nativeFile,placeholder);
+  const follow=await invoke('accounts:importCurrent','codex');
+  assert.equal(follow.kind,'shared');
+  const nativeQuota=async()=> (await invoke('quota:list',true,'codex')).find(q=>q.cli==='codex');
+  assert.equal((await nativeQuota()).short.remaining,65);
+  await writeFile(path.join(data,'alternate-test-native-codex'),'1');
+  assert.equal((await nativeQuota()).short.remaining,37);
+  assert((await invoke('models:list','codex')).models.includes('gpt-6.3-astra'));
+  await writeFile(path.join(data,'expired-test-native-codex'),'1');
+  const offline=await nativeQuota();
+  assert.equal(offline.online,false);
+  assert.equal(offline.short,undefined);
+  assert.equal((await invoke('accounts:list')).active.codex,follow.id);
+  assert.equal(await readFile(nativeFile,'utf8'),placeholder);
+  await assert.rejects(()=>readFile(encrypted(follow)),{code:'ENOENT'});
+  console.log('Shared subscription rotation, Astra discovery, no stale readings or copied credentials passed.');
   console.log('Vault v2.3.5: manual mode, official backup-only quota, switch mutex and reseal, scoped OAuth success/cancel/failure, crash cleanup, no fallback, deletion copy, tray and pending review passed.');
 }
 
@@ -1210,6 +1241,21 @@ try {
     await waitFor(() => evaluate("!!document.querySelector('.segment-card')"), 12000);
     await click('.topbar .toolbar-button:last-child');
     await waitFor(() => evaluate("!!document.querySelector('.settings-nav')"));
+    if(process.argv.includes('--connect-238')){
+      await evaluate("[...document.querySelectorAll('.settings-nav button')].find(item=>item.textContent.includes('引擎与连接')).click();true");
+      await waitFor(()=>evaluate("!!document.querySelector('.api-preset-tile')"));
+      await evaluate("[...document.querySelectorAll('.api-preset-tile')].find(b=>/deepseek/i.test(b.textContent)).click();true");
+      const fill=(selector,value)=>evaluate("(()=>{const el=document.querySelector('.dialog-body:has(.api-form-preset-bar) "+selector+"');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,"+JSON.stringify(value)+");el.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
+      await waitFor(()=>evaluate("!!document.querySelector('.api-form-preset-bar')"));
+      await fill('input.monospace',origin+'/v1');
+      await fill('input[type=password]','qa-catalog-key');
+      await waitFor(()=>evaluate("document.querySelector('.dialog-body:has(.api-form-preset-bar) .model-picker')?.textContent.includes('API 实时目录')"));
+      assert.equal(catalogReads,1);
+      await fill('input.monospace','https://example.invalid/v1');
+      assert(await evaluate("document.querySelector('.dialog-body:has(.api-form-preset-bar) input[type=password]').value===''"));
+      await evaluate("document.querySelector('.api-form-preset-bar').closest('[role=dialog]').querySelector('button[title=关闭]').click();true");
+      console.log('DeepSeek picker auto discovery and cross-origin key reset passed');
+    }
     await evaluate("[...document.querySelectorAll('.settings-nav button')].find(item=>item.textContent.includes('外观与主题')).click();true");
     for(const skin of ['forest','sand','dawn']){
       await click('.skin-swatch[data-style='+skin+']');

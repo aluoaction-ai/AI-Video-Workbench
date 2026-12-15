@@ -3,7 +3,7 @@ import type { Effort,Engine } from '../shared';
 import type { InputImage } from './engines';
 import { getConfig,errorText } from './config';
 import { withCliRpc } from './cli-rpc';
-import { activeCli,authorizeCodexKey,privateEnv,runProcess } from './tools';
+import { codexFlags, activeCli,authorizeCodexKey,privateEnv,runProcess } from './tools';
 import { data } from './portable';
 import { recordCall } from './usage';
 import { networkClient } from './network';
@@ -171,7 +171,7 @@ async function codex(prompt:string,options:Options) {
     const {invocation,node}=await activeCli('codex');
     const env=privateEnv(node,'codex');
     await authorizeCodexKey(invocation,env);
-    const args=['-c','cli_auth_credentials_store="file"','exec','--json','--sandbox','read-only','--skip-git-repo-check',
+    const args=[...codexFlags(),'exec','--ephemeral','--json','--sandbox','read-only','--skip-git-repo-check',
       ...(options.model?['--model',options.model]:[]),...options.images.flatMap(image=>['--image',image.file]),'-'];
     const run=(include:boolean)=>runProcess(invocation,[...(include&&effort?['-c','model_reasoning_effort="'+effort+'"']:[]),...args],{
       env,signal:options.signal,timeout:300000,cwd:data,input:prompt,stderrLine:options.diagnostics,stdoutLine:line=>{

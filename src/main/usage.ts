@@ -39,6 +39,8 @@ function localQuota(cli: Cli, key=keyFor(cli)): Quota {
 const snapshotFile=()=>appDataPath('quota-snapshots.json');
 let snapshots:Record<string,Quota>|undefined;
 const cached=()=>snapshots??=readJson<Record<string,Quota>>(snapshotFile(),{});
+// A shared reference can change identity outside this app. Never restore it from disk.
+const sharedLive=new Map<string,Quota>();
 const flights=new Map<string,Promise<Quota>>();
 function safePlan(input:unknown) {
   if(typeof input!=='string'||input.length>80||!/^[\p{L}\p{N} ._+-]{1,80}$/u.test(input))return undefined;
@@ -74,29 +76,32 @@ async function antigravityQuota():Promise<Quota> {
 async function codexQuota():Promise<Quota> {
   return withCliRpc('codex',async send=>{
     const info=await send('account/rateLimits/read');
-    const bucket=info?.rateLimits??info?.rateLimitsByLimitId?.codex;
+    const bucket=info?.rateLimitsByLimitId?.codex??info?.rateLimits;
     const parse=(value:any):UsageWindow|undefined=>typeof value?.usedPercent==='number'?
       {remaining:Math.max(0,Math.min(100,100-value.usedPercent)),reset:value.resetsAt>0?value.resetsAt*1000:undefined,minutes:value.windowDurationMins}:undefined;
     const short=parse(bucket?.primary),week=parse(bucket?.secondary);
     if(!short&&!week)throw new Error('账号没有公开额度窗口');
     return {cli:'codex',source:'official',short,week,plan:safePlan(bucket?.planType??info.planType)};
-  },{readOnly:true});
+  },{readOnly:true,timeout:30000});
 }
 export function currentQuotas() {
   return platforms.map(cli=>{
     const key=keyFor(cli);
-    const snapshot=cached()[key];
     const account=activeAccount(cli);
+    const snapshot=account?.kind==='shared'?sharedLive.get(key):cached()[key];
+    if(account?.kind==='shared'&&!snapshot)return {cli,account,source:'official'} as Quota;
     return snapshot?{...snapshot,account,stale:snapshot.stale||((getConfig().quotaRefreshMinutes||30)*60_000<Date.now()-(snapshot.checkedAt??0))}:localQuota(cli,key);
   });
 }
 function cacheQuota(key:string,quota:Quota) {
+  if(quota.account?.kind==='shared'){sharedLive.set(key,quota);return;}
   const current=cached();
   current[key]=quota;
   try {writeJson(snapshotFile(),current);}catch { /* the memory snapshot still applies */ }
 }
 export function dropAccountQuota(cli:Cli,id:string) {
   const key=cli+':'+id;
+  sharedLive.delete(key);
   const current=cached();delete current[key];
   writeJson(snapshotFile(),current);
   const calls=readCalls();
@@ -134,7 +139,7 @@ function refresh(cli:Cli) {
       quota=await readOfficialQuota(cli);
     } catch {
       const old=cached()[key];
-      quota={...(old?.source==='official'?old:localQuota(cli,key)),account,online:false,stale:true};
+      quota=account?.kind==='shared'?{cli,account,source:'official',online:false,stale:true}:{...(old?.source==='official'?old:localQuota(cli,key)),account,online:false,stale:true};
     }
     cacheQuota(key,quota);
     publishQuotas();

@@ -9,7 +9,7 @@ import { getConfig, updateConfig } from './config';
 import { appDataPath, managed, profiles, readJson, within, writeJson, writeText } from './portable';
 
 type Entry = CliAccount & { legacy?:boolean; legacyHash?:string; deleting?:boolean };
-type Index = { records:Entry[]; active:Partial<Record<Cli,string|null>> };
+type Index = { nativeMigration?:boolean; records:Entry[]; active:Partial<Record<Cli,string|null>> };
 type Secret = { files:Record<string,string>; key?:string };
 type Lease = { cli:Cli; entry?:Entry; profile?:string; key?:string; count:number; login:boolean; committed?:boolean };
 type Access = {id?:string;mode?:'probe'|'login'};
@@ -19,7 +19,7 @@ const vault=()=>appDataPath('vault');
 const indexFile=()=>managed(vault(),'index.json');
 const accountRoot=()=>managed(profiles,'accounts');
 const secretFile=(entry:Entry)=>managed(vault(),entry.id+'.dpapi');
-const profile=(entry:Entry)=>entry.kind==='shared' ? managed(profiles,entry.cli) : managed(accountRoot(),entry.cli,entry.id);
+const profile=(entry:Entry)=>entry.kind==='shared' ? managed(profiles,entry.cli==='codex'?'codex-follow':entry.cli) : managed(accountRoot(),entry.cli,entry.id);
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const cap=256*1024;
 let initialized=false;
@@ -205,7 +205,7 @@ export async function withAccount<T>(cli:Cli,fn:()=>Promise<T>,access:Access={})
   if(entry&&(entry.cli!==cli||entry.deleting))throw new Error('当前账号不可用，请手动选择账号或重新登录');
   const login=access.mode==='login';
   if(login&&entry?.kind!=='file')throw new Error('请从账号列表新增独立账号并登录');
-  if(entry&&access.mode===undefined&&(!entry.ready||entry.needsLogin))throw new Error(loginAdvice);
+  if(entry&&access.mode===undefined&&(!entry.ready||(entry.needsLogin&&entry.kind!=='shared')))throw new Error(loginAdvice);
   let lease=leases.get(cli);
   if(lease&&(lease.entry?.id!==entry?.id||lease.login||login))throw new Error('该 CLI 正在执行任务或登录，请等待或停止任务后重试');
   if(!lease) {
@@ -330,27 +330,29 @@ export function createAccount(cli:Cli,name:unknown,label:unknown,key:unknown) {
   if(secretKey.length>4000||/[\r\n\0]/.test(secretKey))throw new Error('API Key 格式无效');
   return insert(make(cli,'file',text(name,80)||(cli==='codex'?'Codex 新账号':'Antigravity 新账号'),text(label,40)),{files:{},key:secretKey||undefined});
 }
+// Shared entries are references only. Never snapshot a rotating native OAuth token.
 export function importCurrentAccount(cli:Cli) {
   idle(cli);
   const current=index();
-  if(cli==='antigravity') {
-    const covered=current.records.find(entry=>entry.cli===cli&&entry.kind==='shared'&&!entry.deleting);
-    if(covered)return publicAccount(covered);
-    return insert(make(cli,'shared','本机共享 Antigravity','Windows 共享授权'),undefined,current.active[cli]===undefined);
-  }
-  const legacy=managed(profiles,'codex','auth.json');
-  const native=process.env.USERPROFILE&&path.isAbsolute(process.env.USERPROFILE)?managed(process.env.USERPROFILE,'.codex','auth.json'):'';
-  const file=[legacy,native].find(candidate=>candidate&&fs.statSync(candidate,{throwIfNoEntry:false})?.isFile());
-  if(!file)throw new Error('未检测到可导入的 Codex auth.json，请新增并登录账号');
-  const blob=fileData(file);
-  const parsed=JSON.parse(Buffer.from(blob,'base64').toString('utf8'));
-  if(!parsed?.tokens&&!parsed?.OPENAI_API_KEY)throw new Error('本机 Codex 文件没有可导入的账号凭据');
-  const existing=current.records.find(entry=>entry.cli===cli&&entry.kind==='file'&&!entry.deleting&&readSecret(entry).files['auth.json']===blob);
-  if(existing)return publicAccount(existing);
-  const entry=make(cli,'file','本机 Codex','从本机导入');
-  entry.legacy=file===legacy;
-  if(entry.legacy)entry.legacyHash=digest(blob);
-  return insert(entry,{files:{'auth.json':blob},key:typeof parsed.OPENAI_API_KEY==='string'?parsed.OPENAI_API_KEY:undefined},current.active[cli]===undefined);
+  const covered=current.records.find(entry=>entry.cli===cli&&entry.kind==='shared'&&!entry.deleting);
+  if(covered)return publicAccount(covered);
+  return insert(make(cli,'shared',cli==='codex'?'本机 Codex':'本机 Antigravity','跟随本机登录'),undefined,current.active[cli]===undefined);
+}
+export function adoptNativeCodex() {
+  const current=index();
+  const old=current.records.find(a=>a.id===current.active.codex);
+  if(current.nativeMigration || current.active.codex===null)return;
+  // Migrate the obsolete "import current" snapshot once. Keep it sealed as a
+  // separate option. Never override a user's deliberate isolated account choice.
+  if (old && (old.kind!=='file'||old.hasKey||old.label!=='从本机导入'||old.name!=='本机 Codex'))return;
+  if(!old&&current.records.some(e=>e.cli==='codex'))return;
+  idle('codex');
+  const shared=importCurrentAccount('codex');
+  const next=index();
+  next.active.codex=shared.id;
+  next.nativeMigration=true;
+  save(next);
+  publish();
 }
 export function renameAccount(id:string,name:unknown,label:unknown) {
   const current=index(),entry=find(id,current);
@@ -367,13 +369,14 @@ export function setActiveAccount(cli:Cli,id:string|null) {
   if(prior)recover(prior);
   if(id!==null) {
     const entry=find(id);
-    if(entry.cli!==cli||entry.deleting||!entry.ready||entry.needsLogin)throw new Error('请先完成该账号的授权');
+    if(entry.cli!==cli||entry.deleting||!entry.ready||(entry.needsLogin&&entry.kind!=='shared'))throw new Error('请先完成该账号的授权');
     if(entry.kind==='file') {
       const secret=readSecret(entry);
       if(!secret.key&&!Object.keys(secret.files).length)throw new Error('该账号缺少有效凭据，请重新登录');
     }
   }
   const next=index();
+  if(cli==='codex')next.nativeMigration=true;
   next.active[cli]=id;
   save(next);
   return publish();

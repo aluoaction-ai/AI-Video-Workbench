@@ -54,20 +54,20 @@ export function AccountPanel({cli,ready,notify}:{cli:Cli;ready:boolean;notify:No
     <div className="section-heading"><h4>账号列表</h4><div className="actions wrap">
       <button type="button" disabled={!!busy} onClick={()=>void run('import',async()=>{
         const account=await invoke<CliAccount>('accounts:importCurrent',cli);notify('已载入 '+account.name);
-      })}>导入本机已激活账号</button>
+      })}>跟随本机登录</button>
       <button type="button" disabled={!ready||!!busy} onClick={()=>setForm({name:'',label:'',key:''})}><Plus size={14}/>新增账号</button>
     </div></div>
     {(active===null||activeAccount?.needsLogin)&&<p className="feedback" role="status">{activeAccount?.needsLogin?'当前账号授权已失效，请重新登录或手动切换账号。':'当前未激活账号，请手动切换或登录。'}</p>}
     {items.map(account=><div className="account-row section-heading" data-account-id={account.id} key={account.id}>
       <div className="break-all"><strong>{account.name}</strong>
-        <p>{account.label?account.label+' · ':''}{account.kind==='shared'?'Windows 共享授权':account.hasKey?'保险库 API Key':'隔离 OAuth'}
+        <p>{account.label?account.label+' · ':''}{account.kind==='shared'?'本机订阅 · 随客户端切换':account.hasKey?'保险库 API Key':'隔离 OAuth'}
           {' · '}{active===account.id?'当前账号':account.ready&&!account.needsLogin?'可切换':'待授权'}{account.needsLogin&&' · 授权失效'}</p></div>
       <div className="actions wrap">
         {account.kind==='file'&&(!account.ready||account.needsLogin)&&<button type="button" disabled={!!busy||!ready} onClick={()=>void run(account.id,()=>login(account.id))}><LogIn size={14}/>{account.needsLogin?'重新登录':'登录新账号'}</button>}
         {account.ready&&active!==account.id&&<button type="button" disabled={!!busy||!ready} onClick={()=>void run(account.id,async()=>{
           setQuota(await invoke<Quota>('accounts:quota',cli,account.id));
         })}>查额度</button>}
-        {account.ready&&!account.needsLogin&&active!==account.id&&<button type="button" disabled={!!busy} onClick={()=>void run(account.id,async()=>{
+        {account.ready&&(!account.needsLogin||account.kind==='shared')&&active!==account.id&&<button type="button" disabled={!!busy} onClick={()=>void run(account.id,async()=>{
           await invoke('accounts:activate',cli,account.id);notify('已切换到 '+account.name);
         })}>切换</button>}
         {active===account.id&&<button type="button" disabled={!!busy} onClick={()=>void run(account.id,async()=>{await invoke('accounts:deactivate',cli);notify('已停用账号，凭据已保留');})}>停用</button>}
@@ -78,7 +78,7 @@ export function AccountPanel({cli,ready,notify}:{cli:Cli;ready:boolean;notify:No
         })}><Trash2 size={14}/></button>
       </div>
     </div>)}
-    {!items.length&&<small>可导入本机已登录账号，或新增一个隔离账号。</small>}
+    {!items.length&&<small>可跟随本机登录。没有本机客户端时，请安装内置 CLI 并新增独立账号。</small>}
     {form&&<Modal title={form.id?'编辑账号备注':'新增隔离账号'} onClose={()=>{if(!busy)setForm(undefined);}}><form className="dialog-body stack"
       onSubmit={event=>{event.preventDefault();void run('save',save);}}>
       <Field label="账号备注名"><input autoFocus value={form.name} maxLength={80} onChange={event=>setForm({...form,name:event.target.value})}/></Field>

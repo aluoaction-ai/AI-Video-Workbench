@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { apiPresetById, protocolMetaById } from '../api-presets';
 import { getConfig, errorText } from './config';
-import { activeCli, authorizeCodexKey, privateEnv, runProcess } from './tools';
+import { codexFlags, activeCli, authorizeCodexKey, privateEnv, runProcess } from './tools';
 import { data } from './portable';
 import { callMcp, listMcp, withMcp } from './mcp';
 import { contextBudget, type Cli, type Engine } from '../shared';
@@ -83,7 +83,7 @@ async function cliTextInProfile(kind: Cli, prompt: string, options: { images?: I
   if (images.length) checkedImages(images);
   const { invocation, node } = await activeCli(kind);
   // Prompt is read from stdin so arbitrary script text never enters a Windows command line.
-  const args = ['-c', 'cli_auth_credentials_store="file"', 'exec', '--skip-git-repo-check', '--json', '--sandbox', 'read-only',
+  const args = [...codexFlags(),'exec','--ephemeral', '--skip-git-repo-check', '--json', '--sandbox', 'read-only',
     ...(model ? ['--model', model] : []), ...images.flatMap(image => ['--image', image.file]), '-'];
   const env = privateEnv(node, kind);
   if (kind === 'codex') await authorizeCodexKey(invocation, env);
@@ -161,7 +161,7 @@ export function budgetFor(id: string, model = '') {
 }
 const presetModels: Record<Cli, { id: string; label: string }[]> = {
   codex: [
-    'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6.1-sol',
+    'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6.1-sol',
     'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna',
     'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.4', 'gpt-5.2',
   ].map(id => ({ id, label: id })),
@@ -211,7 +211,7 @@ export async function discoverModels(id: string, draft?: Engine) {
           if (!seen.size) throw new Error('CLI 未返回模型');
           const items = [...seen.values()];
           return { models: items.map(item => item.id), items, source: 'Codex CLI 实时目录 · ' + items.length + ' 个模型' };
-        });
+        },{readOnly:true,timeout:30000});
       } catch { /* fallback preset stays available */ }
     } else {
       try {
@@ -253,7 +253,7 @@ export async function discoverModels(id: string, draft?: Engine) {
     if (merged.length) {
       return {
         models: merged,
-        items: merged.map(model => ({ id: model, label: model })),
+        items: merged.map(model => ({ id: model, label: live.includes(model)?model:'推荐预设 · 未核验' })),
         source: live.length
           ? `API 实时目录 · ${live.length} 个模型${merged.length > live.length ? `（另含 ${merged.length - live.length} 个推荐预设）` : ''}`
           : `推荐模型预设 · ${merged.length} 个模型`,

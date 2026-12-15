@@ -1,6 +1,13 @@
 # AI 视频工作台 v2.3.9
 
-[下载 Windows x64 安装包](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/download/v2.3.9/AI-Video-Workbench-Setup-2.3.9-x64.exe) · [版本与文件校验](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/tag/v2.3.9) · [源码 ZIP](https://github.com/aluoaction-ai/AI-Video-Workbench/archive/refs/tags/v2.3.9.zip)
+[下载 Windows x64 安装包](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/download/v2.3.9/AI-Video-Workbench-Setup-2.3.9-x64.exe) · [版本与文件校验](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/tag/v2.3.9) · [源码 ZIP](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/download/v2.3.9/AI-Video-Workbench-2.3.9-source.zip)
+
+## 12 月 15 日同版更新
+
+- 设置中心 → 引擎与连接 → 跟随本机登录。Codex 和 Antigravity 新任务使用对应官方 CLI 当前登录。使用独立账号时仍按工作台的选择执行。切换客户端账号后重新打开额度面板，读取官方窗口。查询失败时不套用旧账号的百分比。
+- 刷新模型读取 CLI 目录。GPT-6.3-Astra 是否可用取决于账号权限。DeepSeek 等 API 填入密钥后自动读取模型列表，未核验的预设单独标明。切换服务域名需要重新填写密钥。
+- 环境与网络按稳定器运行情况及双 CLI 实际配置显示接入状态。同步应用和快捷方式图标。
+- 同一天的修改沿用同一版本号。早先安装 2.3.9 的设备请退出后用本页新版安装包覆盖原目录，保留 data。同版本不会触发版本号升级。最新源码请下载附件 AI-Video-Workbench-2.3.9-source.zip 或查看 main，GitHub 自动生成的标签源码保留首版。
 
 ## 首次安装与升级
 

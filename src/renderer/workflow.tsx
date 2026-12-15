@@ -34,6 +34,7 @@ function cliCatalog(route:string){
 window.addEventListener('cli-version',ev=>{
   const route=(ev as CustomEvent<string>).detail;
   catalogRequests.delete(route);
+  catalogCache.delete(route);
   loadedAt.delete(route);
   window.dispatchEvent(new CustomEvent('catalog-expired',{detail:route}));
 });
@@ -48,8 +49,10 @@ export function ModelChooser({ route, model, setModel, engine, label = '模型' 
   const [customMode, setCustomMode] = useState(false);
 
   const serial=useRef(0);
+  const timer=useRef<number|undefined>(undefined);
   async function get(force = false) {
     if (!route) return;
+    window.clearTimeout(timer.current);
     const token=++serial.current;
     if (!force && !engine && catalogCache.has(route)&&Date.now()-(loadedAt.get(route)??0)<300000) {
       setCatalog(catalogCache.get(route));
@@ -68,8 +71,8 @@ export function ModelChooser({ route, model, setModel, engine, label = '模型' 
   useEffect(()=>{
     if(engine||!route)return;
     const loaded=(e:Event)=>{if((e as CustomEvent).detail===route)setCatalog(catalogCache.get(route));};
-    const reload=(e:Event)=>{if((e as CustomEvent).detail===route)void get(true);};
-    const focus=()=>{if(Date.now()-(loadedAt.get(route)??0)>300000)void get(false);};
+    const reload=(e:Event)=>{if((e as CustomEvent).detail===route){setCatalog(undefined);void get(true);}};
+    const focus=()=>{if((route==='codex'||route==='antigravity')&&Date.now()-(loadedAt.get(route)??0)>2000)void get(true);};
     window.addEventListener('catalog-loaded',loaded);
     window.addEventListener('catalog-expired',reload);
     window.addEventListener('focus',focus);
@@ -89,22 +92,22 @@ export function ModelChooser({ route, model, setModel, engine, label = '模型' 
         setCatalog(presets.length ? {
           models: presets,
           items: presets.map(id => ({ id, label: id })),
-          source: `推荐模型预设 · ${presets.length} 个（填写 API Key 后可点「刷新模型」拉取实时目录）`,
+          source: `推荐模型预设 · ${presets.length} 个（填入 API Key 后自动读取目录）`,
         } : undefined);
         return;
       }
-      if (engine.baseUrl) void get(false);
-      return;
+      if (engine.baseUrl.trim())timer.current=window.setTimeout(()=>void get(false),850);
+      return ()=>{serial.current++;window.clearTimeout(timer.current);};
     }
     void get(false);
-  }, [route, engine?.providerId, engine?.protocol]);
+  }, [route, engine?.providerId, engine?.protocol,engine?.baseUrl,engine?.key,engine?.network]);
 
   const items = catalog?.items ?? (catalog?.models ?? []).map(id => ({ id, label: id }));
   const listed = !model || items.some(item => item.id === model);
   const comboValue = customMode ? CUSTOM_MODEL : model;
 
   return <div className="stack model-picker">
-    <Field label={label} hint={catalog?.source ?? (busy ? '正在拉取 CLI 可用模型…' : '自动读取该 CLI / API 的全部可选模型')}>
+    <Field label={label} hint={catalog?.source ?? (busy ? '正在读取可用模型…' : '自动读取该 CLI / API 的全部可选模型')}>
       <div className="field-inline">
         <Combo aria-label={label} value={comboValue} onValueChange={value => {
           if (value === CUSTOM_MODEL) { setCustomMode(true); return; }

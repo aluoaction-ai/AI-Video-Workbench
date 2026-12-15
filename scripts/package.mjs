@@ -58,6 +58,7 @@ await build({
     appId: 'local.aivideo.workbench',
     productName: 'AI Video Workbench',
     executableName: 'AI-Video-Workbench',
+    extraFiles: [{from:path.resolve(project,metadata.build.win.icon),to:'icon.ico'}],
     electronVersion: metadata.devDependencies.electron.replace(/^\^/, ''),
     electronDist: await ensureElectron(cache),
     directories: { app: staging, output, buildResources: path.join(project, 'build') },

@@ -1,8 +1,8 @@
 import { app } from 'electron';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { activeCli, authorizeCodexKey, privateEnv, terminateCli } from './tools';
-import { withAccount } from './account-vault';
+import { codexFlags, activeCli, authorizeCodexKey, privateEnv, terminateCli } from './tools';
+import { accountRuntime, withAccount } from './account-vault';
 import { data } from './portable';
 import type { Cli } from '../shared';
 
@@ -28,7 +28,7 @@ async function rpcInProfile<T>(cli:Cli,run:(send:Send)=>Promise<T>,options:RpcOp
   const env = privateEnv(node, cli);
   if (cli === 'codex'&&!options.readOnly) await authorizeCodexKey(invocation, env);
   options.signal?.throwIfAborted();
-  const args = cli === 'codex' ? ['-c', 'cli_auth_credentials_store="file"', 'app-server'] :
+  const args = cli === 'codex' ? [...codexFlags(), 'app-server'] :
     ['acp', '--sandbox', '--disable-telemetry'];
   const child = spawn(invocation.command, [...invocation.prefix, ...args], {
     cwd: options.cwd ?? data, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
@@ -90,6 +90,10 @@ async function rpcInProfile<T>(cli:Cli,run:(send:Send)=>Promise<T>,options:RpcOp
     if (cli === 'codex') {
       await send('initialize', { clientInfo: player, capabilities: { experimentalApi: true } });
       write({ jsonrpc: '2.0', method: 'initialized' });
+      if(accountRuntime('codex')?.entry?.kind==='shared'){
+        const auth=await send('account/read',{refreshToken:false});
+        if(!/^chatgpt/i.test(auth?.account?.type??'')) throw Error('请在本机 Codex 登录 ChatGPT 订阅账号 · authentication required');
+      }
     } else {
       const init = await send('initialize', { protocolVersion: 1, clientCapabilities: {}, clientInfo: player });
       if (!init?.agentCapabilities?.promptCapabilities?.image && options.needsImages) throw new Error('当前 Antigravity CLI 未声明 ACP 图片能力');

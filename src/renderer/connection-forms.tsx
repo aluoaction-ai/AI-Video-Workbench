@@ -20,7 +20,17 @@ export function EngineForm({ value, onClose, onSave, notify }: {
   const [feedback, setFeedback] = useState<{ text: string; ok?: boolean } | null>(null);
   const preset = draft.providerId ? apiPresetById[draft.providerId] : undefined;
   const protoMeta = protocolMetaById[draft.protocol] ?? protocolCatalog[0];
-  const change = (patch: Partial<Engine>) => setDraft(previous => ({ ...previous, ...patch }));
+  const change = (patch: Partial<Engine>) => {
+    if(patch.baseUrl!==undefined && !sameOrigin(draft.baseUrl,patch.baseUrl)){
+      patch={...patch,key:'',customHeaders:undefined};
+      setHeadersJson('{}');
+      setFeedback({text:'地址已更换，请为新服务重新填写密钥和认证头。'});
+    }
+    setDraft(previous=>({...previous,...patch}));
+  };
+  function sameOrigin(a:string,b:string){
+    try{const u=new URL(a);return u.origin!=='null'&&u.origin===new URL(b).origin;}catch{return false;}
+  }
 
   const endpointPreview = useMemo(() => {
     try {
@@ -41,6 +51,7 @@ export function EngineForm({ value, onClose, onSave, notify }: {
     if (!picked) return;
     setDraft(previous => ({
       ...previous,
+      key:sameOrigin(previous.baseUrl,picked.baseUrl)?previous.key:'',
       providerId: picked.id,
       name: picked.name,
       protocol: picked.protocol,

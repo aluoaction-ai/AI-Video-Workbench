@@ -165,6 +165,22 @@ async function readLocalStabilizer(): Promise<StabilizerStatus | null> {
   }
 }
 
+export async function stabilizerStatus() {
+  const report=await readLocalStabilizer();
+  const port=report?.proxy_addr?.match(/^(?:https?:\/\/)?(?:127\.0\.0\.1|localhost):(\d{1,5})\/?$/i)?.[1];
+  if(!port||+port>65535||+port<1)return {label:'未检测到运行实例',connected:false};
+  if(report?.paused||!report?.port_alive)return {label:report?.paused?'已暂停':'端口未就绪',connected:false};
+  const cfg=getConfig();
+  let globalPort='';
+  try {
+    const url=new URL(cfg.proxy);
+    if(['127.0.0.1','localhost'].includes(url.hostname)&&url.protocol==='http:')globalPort=url.port||'80';
+  }catch{/* no global proxy */}
+  const match=(['codex','antigravity'] as const).filter(cli=>String(cfg.cliPorts?.[cli]||globalPort)===port);
+  const label=match.length===2?'已接入':match.length===1?(match[0]==='codex'?'Codex':'Antigravity')+' 已接入':'已检测 · 待接入';
+  return {port,label:label+' · '+port,connected:match.length===2};
+}
+
 async function probeTrace(url: string, proxy: string): Promise<{ phase: 'ready' | 'offline' | 'timeout'; ip?: string; country?: string; latencyMs?: number }> {
   let dispatcher: ProxyAgent | undefined;
   const started = Date.now();

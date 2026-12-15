@@ -49,22 +49,30 @@ export function QuotaDeck({items,accounts,refresh,activate}: {
     catch(cause){setError((cause instanceof Error?cause.message:String(cause)).replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/,'').slice(0,350));}
     finally{setBusy(current=>({...current,[cli]:false}));}
   }
+  const linked=platforms.filter(cli=>accounts.accounts.some(a=>a.id===accounts.active[cli]&&a.kind==='shared')).join(',');
+  useEffect(()=>{
+    const read=()=>{for(const cli of platforms)if(linked.split(',').includes(cli))void run(cli);};
+    read();
+    window.addEventListener('focus',read);
+    return ()=>window.removeEventListener('focus',read);
+  },[linked]);
   return <div className="quota-deck">
     <div className="quota-tabs" aria-label="额度平台">{(['overview',...platforms] as const).map(value=><button type="button" key={value}
       aria-pressed={tab===value} onClick={()=>setTab(value)}>{value==='overview'?'总览':value==='antigravity'?'Antigravity':'Codex'}</button>)}</div>
     {platforms.filter(cli=>tab==='overview'||tab===cli).map(cli=>{
       const active=accounts.active[cli];
-      const quota=items.find(item=>item.cli===cli&&item.account?.id===(active??undefined));
+      const snapshot=items.find(item=>item.cli===cli&&item.account?.id===(active??undefined));
+      const quota=busy[cli]&&snapshot?.account?.kind==='shared'?undefined:snapshot;
       const account=accounts.accounts.find(entry=>entry.id===active)??(active&&quota?.account?.id===active?quota.account:undefined);
-      const others=accounts.accounts.filter(entry=>entry.cli===cli&&entry.id!==active&&entry.ready&&!entry.needsLogin);
+      const others=accounts.accounts.filter(entry=>entry.cli===cli&&entry.id!==active&&entry.ready&&(!entry.needsLogin||entry.kind==='shared'));
       return <section key={cli} className="quota-provider" data-provider={cli}>
         <header><div><h3>{title[cli]}</h3><small>{account?.name??(active===null?'未激活账号':'本机账号')}{account?.label?' · '+account.label:''}</small></div>
           <button type="button" className="icon-button" title="刷新额度" aria-label={'刷新额度 '+title[cli]} disabled={busy[cli]} onClick={()=>void run(cli)}><RotateCw size={14}/></button></header>
         <div className="quota-provider-status">
           <small>{quota?.plan??'套餐未公开'} · {quota?.online===true?'在线':quota?.online===false?'额度暂不可用':'待刷新'}</small>
-          <small>{quota?.source==='official'?(quota.stale?'官方快照':'官方额度'):'本地统计'}</small>
+          <small>{busy[cli]?'正在读取…':account?.kind==='shared'?'跟随本机订阅':quota?.source==='official'?(quota.stale?'官方快照':'官方额度'):'本地统计'}</small>
         </div>
-        {(account?.needsLogin||active===null)&&<small className="quota-error" role="status">{account?.needsLogin?'当前账号授权已失效，请重新登录或手动切换账号。':'未激活账号，请手动切换或登录。'}</small>}
+        {((account?.needsLogin&&quota?.online!==true&&!busy[cli])||active===null)&&<small className="quota-error" role="status">{account?.needsLogin?'当前账号授权已失效，请重新登录或手动切换账号。':'未激活账号，请手动切换或登录。'}</small>}
         <QuotaWindows quota={quota} now={now}/>
         {!!others.length&&<details className="quota-switch"><summary>快速切换账号</summary>{others.map(item=><button type="button" key={item.id}
           disabled={busy[cli]} onClick={()=>void run(cli,item.id)}>{item.name}{item.label?' · '+item.label:''}</button>)}</details>}

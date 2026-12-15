@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { errorText, exportServers, getConfig, httpUrl, importServers, updateConfig } from './config';
 import { managed, workspaceRoot, writeJson } from './portable';
-import { maintain, linkTool, scanTools, loginStatus, authCli, openAuthLink, cancelAccountLogin, hasAccountLogin } from './tools';
+import { followNativeIfLoggedIn, maintain, linkTool, scanTools, loginStatus, authCli, openAuthLink, cancelAccountLogin, hasAccountLogin } from './tools';
 import { cancelAntigravityLogin, openAntigravityBrowser, readAntigravityPrompt, submitAntigravityCode } from './antigravity-login';
 import { authorizeMcp, probeMcp } from './mcp';
 import { readCodexMcp, importCodexMcp } from './codex-import';
@@ -17,7 +17,7 @@ import { thumbnailMetrics } from './thumbnails';
 import { registerMediaProtocol } from './assets';
 import { attachmentHandlers } from './agent-files';
 import { historyHandlers } from './mcp-history';
-import { networkDetails, networkNode } from './network';
+import { stabilizerStatus, networkDetails, networkNode } from './network';
 import { themeHandlers } from './themes';
 import { clipHandlers } from './episode-clips';
 import { projectHandlers, stopProjectWatch } from './projects';
@@ -58,6 +58,7 @@ const handlers: Record<string, Handler> = {
   ...historyHandlers,
   ...attachmentHandlers,
   'network:probe': force => networkNode(force === true),
+  'network:stabilizer': () => stabilizerStatus(),
   'network:details': force => networkDetails(force === true),
   'network:system':async()=>{
     const system=await session.defaultSession.resolveProxy('https://gemini.google.com').catch(()=> 'DIRECT');
@@ -97,7 +98,9 @@ const handlers: Record<string, Handler> = {
   'accounts:importCurrent': kind => {
     const provider=cli(kind);
     const account=importCurrentAccount(provider);
+    setActiveAccount(provider,account.id);
     publishQuotas();
+    void quotas(true,provider).catch(()=>{});
     return account;
   },
   'accounts:login': (kind,id)=>{
@@ -295,6 +298,7 @@ else {
     readRules();
     try {recoverDramaRoute();} catch {console.warn('未能恢复 MCP 绑定，请在设置中检查连接');}
     initializeAccounts(kind=>runningJobs().some(job=>job.spec.route===kind));
+    if(app.isPackaged)await followNativeIfLoggedIn().catch(()=>{ /* no native login: leave vault selection untouched */ });
     quotaPolling=startQuotaPolling(()=>{const window=primaryWindow();return !!window?.isVisible()&&!window.isMinimized();});
     registerMediaProtocol();
     const localFullscreen = (web: Electron.WebContents | null, permission: string) =>

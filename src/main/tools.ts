@@ -12,7 +12,7 @@ import { detectChrome, chromeInfo } from './chrome';
 import { sources, type AntigravityPrompt, type Cli, type Component, type InstallLog, type Scan, type ToolInfo } from '../shared';
 import { errorText, getConfig, httpUrl, updateConfig } from './config';
 import { data, managed, profiles, readJson, temp, toolRoot, within } from './portable';
-import { accountBusy, accountRuntime, accountScope, completeAccountLogin, isCliAuthFailure, noteAccountAuthorization, setActiveAccount, withAccount } from './account-vault';
+import { adoptNativeCodex, activeAccount, accountBusy, accountRuntime, accountScope, completeAccountLogin, isCliAuthFailure, noteAccountAuthorization, setActiveAccount, withAccount } from './account-vault';
 
 type Log = (entry: InstallLog) => void;
 type Invocation = { command: string; prefix: string[] };
@@ -72,9 +72,33 @@ export function privateEnv(node?: string, cli?: Cli, extra: Record<string, strin
       env.ANTIGRAVITY_CREDENTIAL_SCOPE='workbench-'+account.entry.id;
     }
   }
-  const key=account?.entry?.kind==='file'?account.key:cli?config.cliKeys[cli]:undefined;
+  if(cli==='codex'&&account?.entry?.kind==='shared')env.CODEX_HOME=nativeCodexHome();
+  const key=account?.entry ? account.key : cli?config.cliKeys[cli]:undefined;
   if (auth && cli && key) env[cli === 'antigravity' ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY'] = key;
   return env;
+}
+
+function nativeCodexHome() {
+  const folder=process.env.CODEX_HOME|| (process.env.USERPROFILE && path.join(process.env.USERPROFILE,'.codex'));
+  if(!folder||!path.isAbsolute(folder)||!fs.statSync(folder,{throwIfNoEntry:false})?.isDirectory())
+    throw Error('请先在本机 Codex 中登录，或选择工作台独立账号');
+  return folder;
+}
+export function codexFlags(shared=accountRuntime('codex')?.entry?.kind==='shared') {
+  if(!shared)return ['-c','cli_auth_credentials_store="file"'];
+  const dir=managed(profiles,'codex-follow');
+  fs.mkdirSync(dir,{recursive:true});
+  return ['-c','sqlite_home='+JSON.stringify(dir),'-c','log_dir='+JSON.stringify(dir),
+    '-c','history.persistence="none"','-c','model_provider="openai"'];
+}
+export async function followNativeIfLoggedIn() {
+  const active=activeAccount('codex');
+  if(active && (active.kind==='shared'||active.hasKey||active.label!=='从本机导入'))return;
+  const env=privateEnv(undefined,undefined,{},false);
+  env.CODEX_HOME=nativeCodexHome();
+  const {invocation}=await activeCli('codex');
+  const result=await runProcess(invocation,[...codexFlags(true),'login','status'],{env,timeout:7000});
+  if(!result.code && /logged in using chatgpt/i.test(result.stdout+result.stderr))adoptNativeCodex();
 }
 
 export async function terminateCli(child: ChildProcess) {
@@ -236,12 +260,21 @@ export function scanTools() {
       } catch { /* PATH and the common prefix are still checked */ }
     }
     const cliDirs = [...dirs(systemPath), ...[npmGlobal, globalPrefix, cliRoot()].filter((dir): dir is string => !!dir && path.isAbsolute(dir))];
-    const agy = [config.tools.antigravity, path.join(agyBin(),'agy.exe'),
+    const preferred=(cli:Cli)=>config.tools[cli]&&!within(cliRoot(),config.tools[cli])?[config.tools[cli]]:[];
+    const agy = [...preferred('antigravity'),
       ...(process.env.LOCALAPPDATA ? [path.join(process.env.LOCALAPPDATA,'agy','bin','agy.exe')] : []),
-      ...candidates('agy.exe',dirs(systemPath))];
+      ...candidates('agy.exe',dirs(systemPath)),config.tools.antigravity,path.join(agyBin(),'agy.exe')];
+    const desktopBin=process.env.LOCALAPPDATA&&path.join(process.env.LOCALAPPDATA,'OpenAI','Codex','bin');
+    let desktop:string[]=[];
+    if(desktopBin)try{
+      desktop=fs.readdirSync(desktopBin,{withFileTypes:true})
+        .filter(item=>item.isDirectory()&&/^[a-f0-9]{12,64}$/i.test(item.name))
+        .map(item=>path.join(desktopBin,item.name,'codex.exe')).filter(isFile)
+        .sort((a,b)=>fs.statSync(b).mtimeMs-fs.statSync(a).mtimeMs);
+    }catch{/* Desktop is optional */}
     const [antigravity,codex,chrome]=await Promise.all([
       first(agy,file=>cliInfo('antigravity',file,runtime)),
-      first([config.tools.codex,...candidates('codex',cliDirs)],file=>cliInfo('codex',file,runtime)),
+      first([...preferred('codex'),...desktop,...candidates('codex',cliDirs.filter(dir=>dir!==cliRoot())),config.tools.codex,...candidates('codex',[cliRoot()])],file=>cliInfo('codex',file,runtime)),
       detectChrome(config.tools.chrome),
     ]);
     Object.assign(scanCache,{node,antigravity,codex,chrome});
@@ -258,7 +291,7 @@ export async function linkTool(kind: Component, file: string) {
   return { ...scanCache };
 }
 export async function activeCli(kind: Cli) {
-  if (!scanCache[kind]?.ready) await scanTools();
+  if (!scanCache[kind]?.ready || !isFile(scanCache[kind]!.path)) await scanTools();
   const file = scanCache[kind]?.path;
   if (!file) throw new Error('请先安装或链接 ' + (kind === 'codex' ? 'Codex CLI' : 'Antigravity CLI'));
   const node = scanCache.node?.ready ? scanCache.node.path : undefined;
@@ -471,7 +504,7 @@ export async function loginStatus(kind: Cli, id?:string):Promise<string> {
 async function loginStatusInProfile(kind:Cli) {
   const { invocation, node } = await activeCli(kind);
   const context=accountRuntime(kind);
-  const key=context?.entry?.kind==='file'?context.key:getConfig().cliKeys[kind];
+  const key=context?.entry?context.key:getConfig().cliKeys[kind];
   if (key) return '已配置 API Key（尚未验证）';
   if (kind === 'antigravity') {
     const result=await runProcess(invocation,['usage','--json'],{env:privateEnv(node,kind),timeout:15000});
@@ -485,7 +518,7 @@ async function loginStatusInProfile(kind:Cli) {
     if(reauth)noteAccountAuthorization(kind,false);
     return reauth?'授权已失效，请重新登录或手动切换账号':'未能确认授权，请检查连接或手动登录';
   }
-  const result = await runProcess(invocation, ['-c', 'cli_auth_credentials_store="file"', 'login', 'status'], {
+  const result = await runProcess(invocation, [...codexFlags(), 'login', 'status'], {
     env: privateEnv(node, kind, {}, false), timeout: 20000,
   });
   const invalid=isCliAuthFailure(result.stderr+' '+result.stdout);
@@ -494,6 +527,12 @@ async function loginStatusInProfile(kind:Cli) {
 }
 let preparedKey: { hash: string; home:string; ready: Promise<void>; pending:boolean } | undefined;
 export async function authorizeCodexKey(invocation: Invocation, env: Record<string, string>) {
+  if(accountRuntime('codex')?.entry?.kind==='shared'){
+    const state=await runProcess(invocation,[...codexFlags(),'login','status'],{env,timeout:10000});
+    if(state.code||!/logged in using chatgpt/i.test(state.stdout+state.stderr))
+      throw Error('请先在本机 Codex 登录 ChatGPT 订阅账号 · authentication required');
+    return;
+  }
   const key = env.OPENAI_API_KEY;
   if (!key) return;
   const account=accountRuntime('codex');

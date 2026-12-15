@@ -125,6 +125,15 @@ function App() {
       return [...previous.filter(entry => entry.id !== value.id), value].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
     });
   }
+  useEffect(()=>{
+    let last:import('../shared').AccountList|undefined;
+    void invoke<import('../shared').AccountList>('accounts:list').then(list=>{last??=list;}).catch(()=>{});
+    return window.workbench.on('accounts',list=>{
+      for(const cli of ['antigravity','codex'] as const)
+        if(last?.active[cli]!==list.active[cli])window.dispatchEvent(new CustomEvent('cli-version',{detail:cli}));
+      last=list;
+    });
+  },[]);
   const versions=useRef<Record<string,string>>({});
   const [accessTick,setAccessTick]=useState(0);
   useEffect(()=>{const fn=()=>setAccessTick(x=>x+1);window.addEventListener('mcp-connected',fn);return()=>window.removeEventListener('mcp-connected',fn);},[]);

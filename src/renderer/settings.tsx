@@ -85,6 +85,18 @@ export function Settings({ tab, onTab, onClose, config, save, scan, onScan, logs
   const [logGroup, setLogGroup] = useState('');
   const [accounts, setAccounts] = useState<AccountList | undefined>(cachedAccounts);
   const [verified, setVerified] = useState<typeof verifiedCliCache>(() => ({ ...verifiedCliCache }));
+  const follows=(kind:Cli)=>accounts?.accounts.some(a=>a.id===accounts.active[kind]&&a.kind==='shared');
+  const [stabilizer,setStabilizer]=useState<{connected:boolean;label:string;port?:string}>();
+  useEffect(()=>{
+    if(tab!=='environment')return;
+    let live=true;
+    const probe=()=>{if(!document.hidden)void invoke<NonNullable<typeof stabilizer>>('network:stabilizer')
+      .then(state=>{if(live)setStabilizer(state);}).catch(()=>{if(live)setStabilizer(undefined);});};
+    probe();
+    window.addEventListener('focus',probe);
+    const timer=setInterval(probe,10000);
+    return ()=>{live=false;clearInterval(timer);window.removeEventListener('focus',probe);};
+  },[tab,config.proxy,config.cliPorts?.codex,config.cliPorts?.antigravity]);
   const syncAccounts = (snapshot: AccountList) => {
     cachedAccounts = snapshot;
     try { localStorage.setItem(ACCOUNTS_CACHE_KEY, JSON.stringify(snapshot)); } catch { /* ignore */ }
@@ -116,9 +128,9 @@ export function Settings({ tab, onTab, onClose, config, save, scan, onScan, logs
     if (tab !== 'engines' || !accounts) return;
     let alive = true;
     for (const kind of ['antigravity', 'codex'] as const) {
-      if (!scan[kind]?.ready || config.cliKeys[kind]) continue;
-      const hasBound = accounts.accounts.some(a => a.cli === kind);
-      if (!hasBound) continue;
+      if (!scan[kind]?.ready || (!follows(kind)&&config.cliKeys[kind])) continue;
+      const current = accounts.accounts.find(a=>a.id===accounts.active[kind]);
+      if(!current||(current.kind==='file'&&current.needsLogin))continue;
       const last = verifiedCliCache[kind];
       if (last && Date.now() - last.checkedAt < 3 * 60_000) continue;
       void invoke<string>('cli:status', kind).then(text => {
@@ -260,12 +272,13 @@ export function Settings({ tab, onTab, onClose, config, save, scan, onScan, logs
             </article>;
           })}
           <article className="settings-card stack">
-            <div className="section-heading"><h3>IP 出口稳定器</h3><span className="status">可选组件</span></div>
+            <div className="section-heading"><h3>IP 出口稳定器</h3><span className={'status '+(stabilizer?.connected?'ready':'')} role="status">{stabilizer?.label??'检测中…'}</span></div>
             <p>按需为 Codex 和 Antigravity 分流。安装与启动由你决定，工作台不会修改系统代理。</p>
             <button disabled={!!working} onClick={()=>void execute('router',async()=>{
-              const info=await invoke<import('../network').MultiNetworkReport>('network:details',true);
-              const port=info.stabilizerPort?.match(/^(?:https?:\/\/)?127\.0\.0\.1:(\d{1,5})$/)?.[1];
-              if(!info.stabilizerActive||!port)throw Error('未发现可用的本机稳定器端口，请检查是否已启动');
+              const info=await invoke<NonNullable<typeof stabilizer>>('network:stabilizer');
+              setStabilizer(info);
+              const port=info.port;
+              if(!port)throw Error('未发现可用的本机稳定器端口，请检查是否已启动');
               changed.current.add('cliPorts');setPorts({...ports,codex:port,antigravity:port});
               notify('已填入双 CLI 端口 '+port+'，核对后点击保存网络配置');
             })}>读取稳定器端口并填入双 CLI</button>
@@ -356,7 +369,7 @@ export function Settings({ tab, onTab, onClose, config, save, scan, onScan, logs
           </div>}
 
           {(['antigravity', 'codex'] as const).map(kind => {
-            const badge = resolveCliBadge(kind, !!scan[kind]?.ready, config.cliKeys[kind] || '', accounts, verified[kind]);
+            const badge = resolveCliBadge(kind, !!scan[kind]?.ready, follows(kind)?'':config.cliKeys[kind] || '', accounts, verified[kind]);
             const officialApiPreset = kind === 'codex' ? apiPresetById['openai-codex'] : apiPresetById['google-gemini'];
             return <article className="settings-card stack" key={kind}>
             <div className="section-heading"><div><h3><Terminal size={15}/>{toolNames[kind]}</h3><p className="break-all">{scan[kind]?.ready ? scan[kind]?.path : '请先在环境自查中安装或链接'}</p></div>
@@ -367,10 +380,10 @@ export function Settings({ tab, onTab, onClose, config, save, scan, onScan, logs
                 <KeyRound size={14}/>{kind === 'codex' ? '改用 / 新增 OpenAI Codex API' : '改用 / 新增 Gemini / Antigravity API'}
               </button>
             </div>
-              <Field label="CLI 内置 API Key 覆盖" hint="填写后本机 CLI 将使用此 Key；如需切换协议、中转站或多模型，请点击上方「改用 / 新增官方 API」。"><input type="password" key={config.cliKeys[kind] ? 'saved' : 'blank'} defaultValue={config.cliKeys[kind]} placeholder="留空使用 CLI 账号" onBlur={e => {
+              {follows(kind)?<small>跟随本机订阅登录。切号后，新任务使用客户端当前账号。若没有本机登录，请新增独立账号。</small>:<Field label="CLI 内置 API Key 覆盖" hint="填写后本机 CLI 将使用此 Key；如需切换协议、中转站或多模型，请点击上方「改用 / 新增官方 API」。"><input type="password" key={config.cliKeys[kind] ? 'saved' : 'blank'} defaultValue={config.cliKeys[kind]} placeholder="留空使用 CLI 账号" onBlur={e => {
                 const value = e.currentTarget.value;
                 if (value !== config.cliKeys[kind]) void execute(kind, () => save({ cliKeys: { ...config.cliKeys, [kind]: value } }));
-              }}/></Field>
+              }}/></Field>}
             <CliModelControls kind={kind} config={config} busy={!!working} onSave={patch=>void execute(kind,async()=>{await save(patch);notify('已保存模型与思考强度');})}/>
             <AccountPanel cli={kind} ready={!!scan[kind]?.ready} notify={notify}/>
 
