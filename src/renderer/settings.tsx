@@ -416,6 +416,11 @@ export function Settings({ tab, onTab, onClose, config, save, scan, onScan, logs
         </>}
         {tab === 'routes' && <>
           <div className="section-heading"><div><h2>默认任务分工</h2><p>工作台操作可临时切换引擎，默认配置保留在这里。</p></div><Settings2 size={20}/></div>
+          <div className="settings-card stack">
+            <label className="check"><input type="checkbox" checked={config.confirmVideo} disabled={!!working}
+              onChange={e=>{const confirmVideo=e.currentTarget.checked;void execute('confirmVideo',()=>save({confirmVideo}));}}/>生成视频前二次确认</label>
+            <small>适用于单段与批量生成。关闭后仍须亲自点击生成。只建框连线不会提交生成。</small>
+          </div>
           <div className="settings-card stack">{(['split', 'prompt', 'canvas'] as Route[]).map(route =>
             <Field key={route} label={routeLabels[route]}><Combo value={config.routes[route]} onValueChange={value => {
               void execute(route, () => save({ routes: { ...config.routes, [route]: value } }));

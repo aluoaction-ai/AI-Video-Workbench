@@ -279,7 +279,7 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
         <div className="actions">
           <button type="button" className="text-button" onClick={() => setBatchIds(readySegments.slice(0, 20).map(s => s.id))}>全选有词分段</button>
           <button type="button" className="text-button" onClick={() => setBatchIds([])}>清空</button>
-          <button type="button" className="primary" disabled={!pickedBatch.length} onClick={event => {
+          <button type="button" data-video-action="submit" className="primary" disabled={!pickedBatch.length} onClick={event => {
             if(!event.isTrusted)return;
             const invalid = pickedBatch.find(s => !s.prompt.trim());
             if (invalid) { notify(segmentLabel(invalid) + ' 尚未填写提示词', true); return; }
@@ -335,7 +335,7 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
               {batchMode && <input type="checkbox" aria-label={'选择批量生成 ' + segmentLabel(record)} checked={batchIds.includes(record.id)} onChange={() => toggleBatchId(record.id)} style={{ marginRight: 4 }}/>}
               <button className="segment-select" onClick={() => onSelect(record.id)} aria-expanded={active}><span>{segmentLabel(record)}</span>
                 {segment.title && <small>{segment.title}</small>}</button>
-              {running > 0 && <span className="count running" title={canvasJob?.detail || '任务运行中'}><LoaderCircle size={12}/>{canvasJob ? '生成中' : running}</span>}
+              {running > 0 && <span className="count running" title={canvasJob?.detail || '任务运行中'}><LoaderCircle size={12}/>{canvasJob ? ('videoOptions' in canvasJob.spec&&canvasJob.spec.videoOptions?.submit===false?'建框中':canvasJob.spec.action==='result'?'拉取中':'生成中') : running}</span>}
               <button className="icon-button" title="从剪贴板一键填入" aria-label="从剪贴板一键填入" onClick={() => void invoke<string>('clipboard:readPrompt').then(prompt => { if (!prompt) { notify('剪贴板没有文字'); return; } onSelect(record.id); onDraft({ ...segment, prompt }); }).catch(error => notify(message(error), true))}><ClipboardPaste size={15}/></button>
               <button className="icon-button" title="编辑镜头编号和标题" onClick={() => onEdit(record.id)}><List size={15}/></button>
               <button className="icon-button delete" title="删除分段" onClick={() => setRemoving(removing === record.id ? '' : record.id)}><Trash2 size={14}/></button>
@@ -355,17 +355,26 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
               {canvasJob && <div className="feedback" role="status"><LoaderCircle size={13}/> {canvasJob.detail}</div>}
               <VideoPresetBar project={projectObj} episode={episode ?? ''} serverId={activeCanvasRoute} onProject={onProject} onChange={next => { livePresetRef.current = next; }}/>
               <div className="segment-compact-actions">
-                <button className="primary" type="button" title="按当前生视频预设，在网页画布新开视频窗口并同步生成（不会篡改之前窗口）"
+                <button className="primary" data-video-action="submit" type="button" title="按当前生视频预设，在网页画布新开视频窗口并同步生成（不会篡改之前窗口）"
                   onClick={event => {
                     if(!event.isTrusted)return;
-                    const snapshot = { ...livePresetRef.current };
+                    const snapshot = { ...livePresetRef.current,submit:true };
                     if (onQuickGenerate) onQuickGenerate(segment, activeCanvasRoute, snapshot);
                     else onRun('canvas', activeCanvasRoute, segment);
                   }}>
                   <Play size={14}/>确认生成视频
                 </button>
+                <button type="button" data-video-action="draft" title="按当前提示词、模型参数和已选素材创建视频草稿并连线，不提交生成"
+                  onClick={event=>{
+                    if(!event.isTrusted)return;
+                    if(!onQuickGenerate||!episode||projectObj?.canvasLinks?.[episode]?.serverId!==activeCanvasRoute){
+                      notify('请先在画布设置中关联本集画布');
+                      onRun('canvas',activeCanvasRoute,segment);return;
+                    }
+                    onQuickGenerate(segment,activeCanvasRoute,{...livePresetRef.current,submit:false});
+                  }}><Cable size={14}/>建框连线</button>
                 <button type="button" title="查看画布资产连线、选择画布已有素材或切换绑定画布" onClick={() => onRun('canvas', activeCanvasRoute, segment)}>
-                  <Cable size={14}/>画布连线
+                  <Cable size={14}/>画布设置
                 </button>
                 <button type="button" className="icon-button" title="拉取并下载该分段的画布生成结果" aria-label="拉取并下载画布结果"
                   onClick={() => onRun('result', activeCanvasRoute, segment)}>
@@ -1027,7 +1036,7 @@ export function JobDrawer({ jobs, onClose, notify, onReview, onClearDone }: {
       {view === 'done' && finishedJobs.length > 0 && onClearDone && <button className="text-button" onClick={onClearDone}>清空已完成</button>}
     </div>
     {list.length ? list.map(job => <article className="settings-card stack" key={job.id} data-job-id={job.id}>
-      <div className="section-heading"><h3>{labels[job.spec.action]}{job.spec.segment ? ' · ' + segmentLabel(job.spec.segment) : ''}</h3>
+      <div className="section-heading"><h3>{job.spec.action==='canvas'&&'videoOptions' in job.spec&&job.spec.videoOptions?.submit===false?'建框连线':labels[job.spec.action]}{job.spec.segment ? ' · ' + segmentLabel(job.spec.segment) : ''}</h3>
         <span className={'status ' + (job.state === 'done' ? 'ready' : '')}>{states[job.state]}</span></div>
       {job.engine && <div className="section-heading break-all"><small>{job.engine.name} · {job.engine.model} · 思考 {job.engine.effort || '默认'}</small>
         {job.startedAt && <small className="job-elapsed">{job.endedAt ? '耗时' : '已运行'} {Math.max(0, Math.floor(((job.endedAt ?? now) - job.startedAt) / 1000))}s</small>}</div>}

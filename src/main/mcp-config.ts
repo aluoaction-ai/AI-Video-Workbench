@@ -1,3 +1,4 @@
+import { observeTools } from './mcp-catalog';
 import fs from 'node:fs';
 import { oauthStore } from './mcp-oauth';
 import { appDataPath, readJson, writeJson } from './portable';
@@ -200,6 +201,13 @@ export function parseMcpLocally(paste: string): McpServer | null {
 }
 
 export const mcpConfigHandlers: Record<string, Handler> = {
+  'mcp:catalog': async id=>{
+    const server=getConfig().servers.find(s=>s.id===textPayload(id));
+    if(!server?.enabled||server.transport==='stdio')throw Error('请先启用远程 MCP');
+    const signal=AbortSignal.timeout(15000);
+    const tools=await withMcp(server,client=>listMcp(client,signal),{signal,bytes:3000000});
+    return observeTools(server,tools);
+  },
   'mcp:health': async id => {
     const server = getConfig().servers.find(entry=>entry.id===textPayload(id));
     if(!server?.enabled || server.transport==='stdio') throw new Error('请先启用远程 MCP');

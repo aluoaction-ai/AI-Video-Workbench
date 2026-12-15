@@ -18,7 +18,7 @@ fs.writeFileSync(path.join(projDir, 'EP01', '资产', '角色A.png'), Buffer.fro
 // Bundle core main modules for fast, deterministic in-process regression execution
 const bundleDir = path.join(tmpRoot, 'bundles');
 fs.mkdirSync(bundleDir, { recursive: true });
-for (const mod of ['projects.ts', 'dramatv-mcp.ts', 'production.ts', 'mcp-history.ts', 'config.ts']) {
+for (const mod of ['projects.ts', 'dramatv-mcp.ts', 'production.ts', 'mcp-history.ts', 'config.ts','mcp-catalog.ts','video-request.ts']) {
   buildSync({
     entryPoints: [path.join(workspace, 'src', 'main', mod)],
     bundle: true,
@@ -88,7 +88,8 @@ function startFakeMcp(name, { supportsDelete = true, deleteReject = '' } = {}) {
           { name: 'list_projects', inputSchema: { type: 'object', properties: {} } },
           { name: 'search_nodes', inputSchema: { type: 'object', properties: { projectId: { type: 'integer' }, canvasId: { type: 'integer' }, nodeIds: { type: 'array' }, query: { type: 'string' }, isUploaded: { type: 'boolean' }, hasMedia: { type: 'boolean' }, types: { type: 'array' }, page: { type: 'integer' }, size: { type: 'integer' } } } },
           { name: 'import_media', inputSchema: { type: 'object', properties: { projectId: { type: 'integer' }, canvasId: { type: 'integer' }, mediaType: { type: 'string' }, sourceData: { type: 'string' }, title: { type: 'string' }, idempotencyKey: { type: 'string' }, idempotencyKeyPrefix: { type: 'string' }, items: { type: 'array' } } } },
-          { name: 'generate_video', inputSchema: { type: 'object', properties: { projectId: { type: 'integer' }, canvasId: { type: 'integer' }, prompt: { type: 'string' } } } },
+          { name: 'batch_connect_nodes', inputSchema:{type:'object',properties:{items:{type:'array'}}}},
+          { name: 'generate_video', inputSchema: { type: 'object', properties: { submit:{type:'boolean'},projectId: { type: 'integer' }, canvasId: { type: 'integer' }, prompt: { type: 'string' } } } },
           { name: 'await_generation', inputSchema: { type: 'object', properties: {} } },
           { name: 'batch_generate_video', inputSchema: { type: 'object', properties: { projectId: { type: 'integer' }, canvasId: { type: 'integer' }, idempotencyKeyPrefix: { type: 'string' }, items: { type: 'array' } } } },
           { name: 'arrange_canvas', inputSchema: { type: 'object', properties: { projectId: { type: 'integer' }, canvasId: { type: 'integer' }, direction: { type: 'string' }, idempotencyKey: { type: 'string' } } } },
@@ -106,6 +107,15 @@ function startFakeMcp(name, { supportsDelete = true, deleteReject = '' } = {}) {
       }
       if (method === 'tools/call') {
         calls.push({ tool: body.params.name, args: body.params.arguments });
+        if(['generate_video','list_models','batch_connect_nodes'].includes(body.params.name)){
+          const fail=body.params.name==='generate_video'&&state.reject;
+          const data=body.params.name==='list_models'?{items:[{modelCode:'seedance-2.5',modelName:'Seedance 2.5',inputConstraints:{audioMax:5},parameters:{duration:{allowed:[5,30]},resolution:{allowed:['480p']},aspectRatio:{allowed:['9:16']}}}]}:
+            body.params.name==='generate_video'?{createdNodes:[{entityId:'new-draft'}]}:{items:[{ok:true}]};
+          const content=fail?{ok:false,error:{code:'CANVAS_REQUEST_REJECTED',message:'画布操作参数不符合当前能力'}}:{ok:true,data};
+          res.writeHead(200,{'content-type':'application/json'});
+          res.end(JSON.stringify({jsonrpc:'2.0',id:body.id,result:{isError:!!fail,content:[{type:'text',text:JSON.stringify(content)}]}}));
+          return;
+        }
         if (body.params.name === 'batch_generate_video' || body.params.name === 'await_generation') {
           const base = 'http://127.0.0.1:' + server.address().port;
           const data = body.params.name === 'batch_generate_video'
@@ -540,7 +550,8 @@ try {
     assert.equal(parsedModels.length, 1);
     assert.equal(parsedModels[0].durations[0], '-1');
     assert.equal(parsedModels[0].durations.at(-1), '45');
-    assert.equal(parsedModels[0].supportsAudio, true);
+    assert.equal(parsedModels[0].supportsAudio, false, 'audio references do not imply an output soundtrack toggle');
+    assert.equal(parsedModels[0].maxAudios,10);
     assert.ok(parsedModels[0].aspectRatios.includes('16:9'));
     assert.ok(parsedModels[0].resolutions.includes('1080p'));
   });
@@ -593,7 +604,7 @@ try {
       record.segments.EP01 = segments;
       record.canvasLinks.EP01 = { serverId: 'srv-a', projectId: 101, canvasId: 9999, canvasTitle: 'EP01' };
     });
-    const spec = { action: 'batchCanvas', projectId: bound.id, episode: 'EP01', route: 'srv-a', segments, videoOptions: { inputMode: 'text', submit: true } };
+    const spec = { action: 'batchCanvas', projectId: bound.id, episode: 'EP01', route: 'srv-a', segments, videoOptions: { model:'seedance-2.5',inputMode: 'text', submit: true } };
     const add = prodMod.productionHandlers['jobs:add'];
     assert.throws(() => add({ ...spec, segments: [segments[0], segments[0]] }), /重复提交/);
     assert.throws(() => add({ ...spec, episode: 'EP02' }), /不属于当前集/);
@@ -623,6 +634,59 @@ try {
     assert.match(repeated.detail, /回执不明/);
     assert.equal(fakeA.calls.filter(c => c.tool === 'batch_generate_video').length, 2);
     assert.equal(fakeA.calls.filter(c => c.tool === 'await_generation').length, 1);
+  });
+
+  await test('18','Live model routes, tool drift, strict draft support and ordered references',async()=>{
+    const catalog=req(path.join(bundleDir,'mcp-catalog.cjs'));
+    const video=req(path.join(bundleDir,'video-request.cjs'));
+    const one={modelCode:'seedance-2.5',modelName:'Seedance 2.5',inputConstraints:{audioMax:0}};
+    const tools=[{name:'generate_video',inputSchema:{properties:{region:{type:'string',enum:['cn','overseas']}}}}];
+    const models=dramaMod.parseMcpModels([one],tools);
+    assert.deepEqual(models.map(m=>m.region),['国内','海外']);
+    assert.equal(models[0].maxAudios,0);
+    assert.throws(()=>catalog.selectLiveModel(models,one.modelCode),/重新选择/);
+    assert.deepEqual(catalog.regionArgs(catalog.selectLiveModel(models,models[1].choiceId)),{region:'overseas'});
+    const split=dramaMod.parseMcpModels(['cn','overseas'].map(region=>({...one,modelCode:one.modelCode+'-'+region})));
+    assert.deepEqual(split.map(m=>m.region),['国内','海外']);
+    assert.deepEqual(catalog.regionArgs(split[0]),{});
+    assert(dramaMod.parseMcpModels([{...one,region:'cn'},{...one,region:'overseas'}])[0].unavailable);
+    const endpoint={id:'test',url:fakeA.url};
+    catalog.observeTools(endpoint,tools);
+    const delta=catalog.observeTools(endpoint,[{name:'generate_video',inputSchema:{}},{name:'new_tool',inputSchema:{}}]);
+    assert.deepEqual(delta.changed,['generate_video']);assert.deepEqual(delta.added,['new_tool']);
+    assert.throws(()=>video.requireDraftSupport(tools,true),/避免误生成/);
+    const sources=[{label:'甲.png',mediaType:'image'},{label:'声音',mediaType:'audio'},{label:'乙',mediaType:'image'}];
+    const formatted=video.videoPrompt('@甲看向@[乙]，@甲转身。',sources,'multimodal');
+    assert.deepEqual(formatted.match(/@\[.*?\]/g),['@[图片1]','@[图片2]','@[音频1]']);
+    assert.throws(()=>video.videoPrompt('@[图片9]',sources,'multimodal'),/没有对应素材/);
+  });
+
+  await test('19','Isolated video draft with selected options, connections, rejection and no polling',async()=>{
+    projectsMod.projectUpdate(bound.id,p=>{p.mapping.episodes.find(e=>e.id==='EP01').assetDir='EP01/资产';});
+    const selected=(await projectsMod.episodeInfo(projectsMod.projectGet(bound.id),'EP01',true,false)).assets.find(a=>a.kind==='image');
+    const segment={id:crypto.randomUUID(),shot:7,part:1,prompt:'@'+selected.name+' 缓慢转身。@'+selected.name+' 停下。',assets:[selected.path],title:''};
+    projectsMod.projectUpdate(bound.id,p=>{p.segments.EP01=[segment];});
+    const spec={action:'canvas',projectId:bound.id,episode:'EP01',route:'srv-a',segment,
+      videoOptions:{model:'seedance-2.5',inputMode:'multimodal',duration:'30',resolution:'480p',aspectRatio:'9:16',submit:false}};
+    const start=fakeA.calls.length;
+    async function run(){
+      const job=prodMod.productionHandlers['jobs:add'](spec);
+      for(let n=0;n<240&&['queued','running'].includes(job.state);n++)await new Promise(r=>setTimeout(r,35));
+      return job;
+    }
+    fakeA.state.reject=true;
+    const refused=await run();
+    assert.match(refused.detail,/CANVAS_REQUEST_REJECTED/);
+    assert(Object.values(projectsMod.projectGet(bound.id).canvasRuns).some(r=>r.segmentId===segment.id&&r.state==='failed'));
+    fakeA.state.reject=false;
+    const draft=await run();
+    assert.equal(draft.state,'done',draft.detail);
+    const calls=fakeA.calls.slice(start), request=calls.filter(c=>c.tool==='generate_video').at(-1).args;
+    assert.equal(request.submit,false);assert.equal(request.duration,'30');assert.equal(request.resolution,'480p');assert.equal(request.aspectRatio,'9:16');
+    assert.equal(request.model,'seedance-2.5');assert.equal(request.sourceNodeIds.length,1);
+    assert.equal(request.canvasNodeId,undefined);assert.equal(request.prompt.match(/@\[图片1\]/g)?.length,1);
+    assert(calls.some(c=>c.tool==='batch_connect_nodes'&&c.args.items[0].targetNodeId==='new-draft'));
+    assert(!calls.some(c=>c.tool==='await_generation'));
   });
 
   console.log('All ' + results.length + ' defensive regression tests passed.');

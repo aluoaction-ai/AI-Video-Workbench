@@ -9,6 +9,7 @@ import type { Skin, ThemeLibrary } from '../theme';
 import { NetworkBadge } from './network-badge';
 import { AntigravityAuth } from './antigravity-auth';
 import { StudioPanels } from './studio-panels';
+import { checkVideoChoice } from './video-catalog';
 import { CanvasDialog } from './workflow';
 import { QuotaBadge, ViewSwitch, WorkspaceDock, type Module } from './workspace-chrome';
 import { Boxes, Cable, CircleHelp, Clapperboard, FileText, Film, FolderOpen, History, Globe2, ListChecks, Maximize2, Plus, RefreshCw, Settings2, Sparkles } from 'lucide-react';
@@ -31,7 +32,38 @@ const ScriptImport=lazy(()=>import('./script-review').then(entry=>({default:entr
 
 type Draft = { project: string; episode: string; value: Segment };
 const settingFor = { identify: 'engines', split: 'engines', prompt: 'engines', canvas: 'mcp', batchCanvas: 'mcp', result: 'mcp' } as const;
+function VideoReview({value,onRemember}:{value:import('../shared').VideoConfirm;onRemember:()=>void}){
+  const [remember,setRemember]=useState(false);
+  const [pending,setPending]=useState(false);
+  async function answer(yes:boolean){
+    if(pending)return;
+    setPending(true);
+    try{
+      await invoke('video:answer',value.id,yes,remember);
+      if(yes&&remember)onRemember();
+    }catch(error){setPending(false);toast.error(message(error));}
+  }
+  let model=value.model;
+  if(model.startsWith('@route:'))try{
+    const [code,,region]=JSON.parse(model.slice(7)); model=code+' · '+region;
+  }catch{/* display the original selection */}
+  return <Modal title="确认生成视频" onClose={()=>void answer(false)}>
+    <div className="dialog-body video-review">
+      <div className="video-review-title"><span><Clapperboard size={21}/></span><div><h3>{value.episode} · {value.count} 段视频</h3><small>{value.canvas}</small></div></div>
+      <div className="video-review-sheet"><strong>{model}</strong><span>{value.settings}</span><small>{value.segments.join('　')}</small></div>
+      <p>将新建视频窗口并提交生成，可能消耗平台额度。只想准备提示词和素材，请取消并选择「建框连线」。</p>
+      <label className="check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>下次不再弹出二次确认</label>
+      <small>可在「设置中心 → 默认任务分工」重新开启。</small>
+      <div className="actions end">
+        <button autoFocus disabled={pending} onClick={()=>void answer(false)}>取消</button>
+        <button className="primary" disabled={pending} data-video-action="approve" onClick={e=>{if(e.isTrusted)void answer(true);}}>确认生成视频</button>
+      </div>
+    </div>
+  </Modal>;
+}
 function App() {
+  const [videoReview,setVideoReview]=useState<import('../shared').VideoConfirm|null>(null);
+  useEffect(()=>window.workbench.on('videoConfirm',setVideoReview),[]);
   const [config, setConfig] = useState(defaultConfig);
   const [library, setLibrary] = useState<ThemeLibrary>({ skins: [], wallpapers: [] });
   const [previewSkin, setPreviewSkin] = useState<Skin>();
@@ -597,8 +629,9 @@ function App() {
       return;
     }
     try {
-      await enqueue('canvas', route, segment, { videoOptions: { ...videoOptions, submit: true } });
-      notify('已加入生成队列 · ' + (link?.canvasTitle ?? episode));
+      checkVideoChoice(project,episode,route,videoOptions);
+      await enqueue('canvas', route, segment, { videoOptions: { ...videoOptions, submit: videoOptions.submit!==false } });
+      notify((videoOptions.submit===false?'已加入建框连线队列 · ':'已加入生成队列 · ') + (link?.canvasTitle ?? episode));
     } catch (error) { notify(message(error), true); }
   }
   async function batchGenerate(batchSegs: Segment[], route: string, videoOptions: VideoGenOptions) {
@@ -617,6 +650,7 @@ function App() {
       return;
     }
     try {
+      checkVideoChoice(project,episode,route,videoOptions);
       await Promise.all(batchSegs.map(seg => flush(seg.id)));
       const job = await invoke<Job>('jobs:add', {
         action: 'batchCanvas',
@@ -865,6 +899,7 @@ function App() {
     </div><Field label="标题"><input maxLength={200} value={editing.title} onChange={event => setEditing({ ...editing, title: event.target.value })}/></Field>
       <div className="actions end"><button type="submit" className="primary">保存</button></div></form></Modal>}
     <AntigravityAuth/>
+    {videoReview&&<VideoReview key={videoReview.id} value={videoReview} onRemember={()=>setConfig(previous=>({...previous,confirmVideo:false}))}/>}
   </div>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

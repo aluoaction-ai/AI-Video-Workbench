@@ -81,6 +81,7 @@ export interface Config {
   autoDownloadUpdates?: boolean;
   context: ContextSettings;
   usageLimits: Record<Cli, { day: number; week: number }>;
+  confirmVideo:boolean;
   quotaRefreshMinutes: number;
   closeBehavior: 'ask' | 'tray' | 'exit';
 
@@ -95,12 +96,15 @@ export const defaultConfig: Config = {
   hasCompletedOnboarding: false,
   appearance: { fps:60, skin: 'dawn', customSkin: '', wallpaper: '', wallpaperBlur: 6, wallpaperOpacity: 24, panelsOpacity: 96, quotaIcon: 'spark', theme: 'system', accent: 'green', surface: 'flat', font: 'system', density: 'normal', mono: false },
   updateRepo: '', autoDownloadUpdates:true, context: { compression: 70, limits: {} }, usageLimits: { codex: { day: 0, week: 0 }, antigravity: { day: 0, week: 0 } },
-  quotaRefreshMinutes: 0, closeBehavior: 'ask',
+  confirmVideo:true, quotaRefreshMinutes: 0, closeBehavior: 'ask',
 };
 export const sources = (config: Config) => config.source === 'custom' ? config : mirrorSources[config.source];
 export interface ToolInfo { path: string; version: string; builtin: boolean; ready: boolean; npm?: string; fallback?: boolean }
 export type Scan = Record<Component, ToolInfo | null>;
 export interface InstallLog { group: string; text: string; percent?: number; link?: string }
+export interface McpCatalogSummary {
+  names:string[]; added:string[]; removed:string[]; changed:string[]; checkedAt:number;
+}
 export interface McpTool { name: string; description?: string; inputSchema: Record<string, unknown>; annotations?: { readOnlyHint?: boolean } }
 export const roles = { character: '角色', scene: '场景', prop: '道具', blocking: '站位图', keyframe: '关键帧', voice: '音色' } as const;
 export type AssetRole = keyof typeof roles;
@@ -200,6 +204,11 @@ export interface VideoGenOptions {
 }
 export interface McpVideoModel {
   modelCode: string;
+  choiceId?: string;
+  region?: string;
+  routeParam?: 'region'|'regionCode'|'modelRegion'|'serviceRegion';
+  routeValue?: string;
+  unavailable?: string;
   name: string;
   aspectRatios: string[];
   resolutions: string[];
@@ -212,6 +221,7 @@ export interface McpVideoModel {
   maxImages?: number;
   maxVideos?: number;
   maxAudios?: number;
+  maxSources?: number;
 }
 export interface CanvasRun {
   id: string;
@@ -274,4 +284,5 @@ export interface IdentificationReview {
   changedFiles: number;
 }
 export type AntigravityPrompt = { id: string; phase: 'code' | 'verifying'; browser: 'waiting' | 'opening' | 'opened' | 'failed'; browserError?: string };
-export type Events = { log: InstallLog; job: Job; scan: Scan; update: UpdateStatus; agent:AgentDelta; antigravityAuth: AntigravityPrompt | null; accounts:AccountList; quotas:Quota[]; projectChanged: { projectId: string; episode: string; project?: Project } };
+export interface VideoConfirm { id:string; episode:string; canvas:string; count:number; model:string; settings:string; segments:string[] }
+export type Events = { videoConfirm:VideoConfirm|null; log: InstallLog; job: Job; scan: Scan; update: UpdateStatus; agent:AgentDelta; antigravityAuth: AntigravityPrompt | null; accounts:AccountList; quotas:Quota[]; projectChanged: { projectId: string; episode: string; project?: Project } };

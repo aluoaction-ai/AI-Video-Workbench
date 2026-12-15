@@ -1,7 +1,8 @@
 import { Choice, Combo } from './combo';
+import { modelKey,useVideoCatalog,VideoModelSelect } from './video-catalog';
 import { useEffect, useRef, useState } from 'react';
 import { Cable, Check, Eye, Link2, Plus, RefreshCw, ShieldAlert, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
-import type { CanvasLink, CanvasPermissionReport, CanvasReference, EpisodeInfo, McpVideoModel, Project, Segment, Skill, VideoGenOptions, VideoInputMode, WorkSpec } from '../shared';
+import type { CanvasLink, CanvasPermissionReport, CanvasReference, EpisodeInfo, Project, Segment, Skill, VideoGenOptions, VideoInputMode, WorkSpec } from '../shared';
 import { invoke, message } from './client';
 import { Field, Modal, type Notify } from './ui';
 import { segmentLabel } from './production-ui';
@@ -197,7 +198,8 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
   const link = project.canvasLinks?.[episode];
   const isLinked = !!link && link.serverId === route;
   const [inputMode, setInputMode] = useState<VideoInputMode>(() => savedPrefs.inputMode ?? (initial.length ? 'multimodal' : 'text'));
-  const [models, setModels] = useState<McpVideoModel[]>([]);
+  const catalog=useVideoCatalog(project,episode,route,inputMode,!!mcpStatus?.native);
+  const models=catalog.data?.models??[];
   const [modelCode, setModelCode] = useState(() => savedPrefs.model ?? '');
   const [aspectRatio, setAspectRatio] = useState(() => savedPrefs.aspectRatio ?? '');
   const [resolution, setResolution] = useState(() => savedPrefs.resolution ?? '');
@@ -205,7 +207,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
   const [negativePrompt, setNegativePrompt] = useState(() => savedPrefs.negativePrompt ?? '');
   const [generateAudio, setGenerateAudio] = useState(() => savedPrefs.generateAudio ?? true);
   const [submitNow, setSubmitNow] = useState(() => savedPrefs.submit ?? true);
-  const [loadingModels, setLoadingModels] = useState(false);
+  const loadingModels=catalog.busy;
   const saveTimer = useRef<number>(0);
 
   function persistPrefs(next: VideoGenOptions) {
@@ -264,29 +266,13 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
     return () => { live = false; };
   }, [route, project.id, episode]);
 
-  useEffect(() => {
-    if (!mcpStatus?.native || !isLinked) return;
-    let live = true;
-    setLoadingModels(true);
-    invoke<{ linked: boolean; models: McpVideoModel[] }>('dramatv:models', route, project.id, episode, inputMode)
-      .then(result => {
-        if (!live) return;
-        setModels(result.models);
-        const selected = result.models.find(m => m.modelCode === modelCode) ?? result.models[0];
-        if (selected) {
-          const nextAspect = aspectRatio && selected.aspectRatios.includes(aspectRatio) ? aspectRatio : (selected.defaultAspectRatio ?? selected.aspectRatios[0] ?? '');
-          const nextRes = resolution && selected.resolutions.includes(resolution) ? resolution : (selected.defaultResolution ?? selected.resolutions[0] ?? '');
-          const nextDur = duration && selected.durations.includes(duration) ? duration : (selected.defaultDuration ?? selected.durations[0] ?? '');
-          setModelCode(selected.modelCode);
-          setAspectRatio(nextAspect);
-          setResolution(nextRes);
-          setDuration(nextDur);
-        }
-      })
-      .catch(cause => { if (live) setError(message(cause)); })
-      .finally(() => { if (live) setLoadingModels(false); });
-    return () => { live = false; };
-  }, [mcpStatus?.native, isLinked, link?.canvasId, inputMode, route]);
+  useEffect(()=>{
+    const selected=catalog.data?.models.find(m=>modelKey(m)===modelCode);
+    if(!selected)return;
+    setAspectRatio(old=>selected.aspectRatios.includes(old)?old:selected.defaultAspectRatio??selected.aspectRatios[0]??'');
+    setResolution(old=>selected.resolutions.includes(old)?old:selected.defaultResolution??selected.resolutions[0]??'');
+    setDuration(old=>selected.durations.includes(old)?old:selected.defaultDuration??selected.durations[0]??'');
+  },[catalog.data,modelCode]);
 
   useEffect(() => {
     if (!mcpStatus?.native || !isLinked) { setCanvasAssets([]); return; }
@@ -350,9 +336,9 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
   const effectiveAccess = permission?.access ?? link?.access ?? 'unknown';
   const isReadOnlyCanvas = mcpStatus?.native && effectiveAccess === 'readonly';
 
-  const currentModel = models.find(m => m.modelCode === modelCode);
+  const currentModel = models.find(m => modelKey(m) === modelCode);
   function changeModel(code: string) {
-    const chosen = models.find(m => m.modelCode === code);
+    const chosen = models.find(m => modelKey(m) === code);
     if (!chosen) { updatePref({ model: code }); return; }
     updatePref({
       model: code,
@@ -463,7 +449,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
       } : undefined;
       if (videoOptions) persistPrefs(videoOptions);
       await confirm({ ...segment, prompt, assets: initial }, { references: finalRefs, videoOptions });
-      close(); notify(submitNow ? '已加入生成队列' : '已加入草稿创建队列');
+      close(); notify((!mcpStatus?.native||submitNow) ? '已加入生成队列' : '已加入草稿创建队列');
     } catch (cause) { setError(message(cause)); } finally { setBusy(false); }
   }
 
@@ -526,16 +512,13 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
       {mcpStatus?.native && isLinked && <div className="settings-card stack">
         <div className="section-heading">
           <h3>生视频参数（自动记住为本项目默认）</h3>
-          <small>{loadingModels ? '读取模型合同中…' : '✓ 修改后自动保存，下次打开直接复用'}</small>
+          <small>{loadingModels ? '同步模型与线路中…' : '✓ 修改后自动保存，下次打开直接复用'}</small>
         </div>
         <div className="form-grid">
           <Field label="输入模式"><Combo value={inputMode} onValueChange={v => updatePref({ inputMode: v as VideoInputMode })}>
             {inputModes.map(m => <Choice key={m.id} value={m.id}>{m.label}</Choice>)}
           </Combo></Field>
-          <Field label="生视频模型"><Combo value={modelCode} onValueChange={changeModel}>
-            {!models.length && <Choice value="">{loadingModels ? '加载中…' : '暂无可用模型'}</Choice>}
-            {models.map(m => <Choice key={m.modelCode} value={m.modelCode}>{m.name}{m.durationRange ? ' (' + m.durationRange + 's)' : ''}</Choice>)}
-          </Combo></Field>
+          <Field label="生视频模型"><VideoModelSelect catalog={catalog} models={models} value={modelCode} onChange={changeModel}/></Field>
         </div>
         <div className="form-grid">
           {!!currentModel?.aspectRatios.length && <Field label="画幅比例"><Combo value={aspectRatio} onValueChange={v => updatePref({ aspectRatio: v })}>
@@ -599,7 +582,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
         </div>
       </div>}
       <div className="actions end"><button onClick={close}>取消</button>
-        <button className="primary" disabled={busy || !prompt.trim() || (mcpStatus?.native && (!isLinked || isReadOnlyCanvas))} onClick={event => {if(event.isTrusted)void generate();}}>
+        <button className="primary" data-video-action={mcpStatus?.native&&!submitNow?'draft':'submit'} disabled={busy || !prompt.trim() || (mcpStatus?.native && (!isLinked || isReadOnlyCanvas || !currentModel || !!currentModel.unavailable || loadingModels || !!catalog.error))} onClick={event => {if(event.isTrusted)void generate();}}>
           {isReadOnlyCanvas ? '仅观察权限（不可提交）' : submitNow ? '新建视频窗口并生成' : '新建视频窗口并连线（不扣费）'}
         </button></div>
     </div>

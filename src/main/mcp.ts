@@ -114,12 +114,29 @@ export function probeMcp(server: McpServer) {
   return withMcp(server, listMcp, undefined, {interactive:true});
 }
 
+export class CanvasRejection extends Error {}
+export function canvasFailure(payload:unknown){
+  const result=payload as {ok?:boolean;error?:{code?:string;message?:string}};
+  const code=result?.error?.code;
+  if(result?.ok!==false||typeof code!=='string'||!['CANVAS_REQUEST_REJECTED','INVALID_REQUEST','PARAM_ERROR','INSUFFICIENT_CREDITS'].includes(code))return;
+  const reason=String(result.error?.message||'画布拒绝本次请求').slice(0,240);
+  const advice=code==='INSUFFICIENT_CREDITS'?'请检查项目积分':'请核对模型、输入模式、素材编号和提示词长度。未自动重试。';
+  return new CanvasRejection(reason+' · '+code+' · '+advice);
+}
+
 export async function callMcp(client: Client, tools: McpTool[], name: string, parameters: Record<string, unknown>, signal?:AbortSignal) {
   const tool = tools.find(item => item.name === name);
   if (!tool) throw new Error('MCP 工具不存在：' + name);
   const validate = ajv.compile(tool.inputSchema);
   if (!validate(parameters)) throw new Error('MCP 参数不匹配：' + name + ' · ' + ajv.errorsText(validate.errors));
   const result = await client.callTool({ name, arguments: parameters }, undefined, { timeout: 150000, signal });
+  if(result.isError&&(name==='generate_video'||name==='batch_generate_video')){
+    let value:unknown=result.structuredContent;
+    const first=(result.content as {type:string;text?:string}[])?.find(i=>i.type==='text')?.text;
+    if(!value&&first)try{value=JSON.parse(first);}catch{/* unknown result: preserve duplicate protection */}
+    const error=canvasFailure(value);
+    if(error)throw error;
+  }
   if (result.isError) throw new Error('MCP ' + name + ' 返回失败 · ' + JSON.stringify(result.content).slice(0, 750));
   return result;
 }

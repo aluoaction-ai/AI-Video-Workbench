@@ -92,7 +92,7 @@ if (process.argv.includes('app-server')) {
   for await (const line of io) lines.push(line);
   const text = lines.join('\\n');
   const match = text.match(/http:\\/\\/127\\.0\\.0\\.1:\\d+\\/mcp/);
-  const response = text.includes('【历史摘要与最近原文】') ? { reply: 'CLI 继承', prompts: [{ title: 'CLI 继承', text: text.includes('SESSION21-第一次决定') && text.includes('规则尾锚-SKILL21-KEEP') && text.includes('灯亮了') && !process.argv.includes('--image') ? 'CLI 确认记忆、剧本和 Skill，旧图未重复提交' : 'CLI 缺少上下文' }] } :
+  const response = text.includes('【当前轮参考资产】') ? { reply: 'CLI 继承', prompts: [{ title: 'CLI 继承', text: text.includes('SESSION21-第一次决定') && text.includes('规则尾锚-SKILL21-KEEP') && text.includes('灯亮了') && !process.argv.includes('--image') ? 'CLI 确认记忆、剧本和 Skill，旧图未重复提交' : 'CLI 缺少上下文' }] } :
     match ? { name:'自动画布', transport:'streamable', url:match[0], headers:{} } :
     [{episode:'EP01', start:1, end:2}, {episode:'EP05', start:3, end:4}];
   console.log(JSON.stringify({type:'item.completed', item:{type:'agent_message', text:JSON.stringify(response)}}));
@@ -125,6 +125,8 @@ const tools = [
   ...['history','episodes','takes','status'].map(name => ({name,annotations:{readOnlyHint:true},inputSchema:{type:'object'}})),
   { name: 'result', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
 ];
+let videoSyncCalls=[];
+let regional=false;
 const remoteCalls = { video:0, image:0 };
 let remoteRange = '';
 const smokeSkin = {name:'雾蓝烟测',tone:'dark',palette:{base:'#101018', shell:'#151521', panel:'#191926',input:'#14141f',raised:'#26263b',line:'#4e4e72',text:'#f3f3ff',muted:'#c2c2dc',accent:'#b1caff',ink:'#11182a'},radius:16,blur:12,panelOpacity:94,font:'system',weight:680,shadow:'soft',gradient:15};
@@ -135,6 +137,16 @@ function rpc(input) {
   if (input.method === 'tools/list') return { tools };
   if (input.method === 'tools/call') {
     const asText = result => ({content:[{type:'text',text:JSON.stringify(result)}]});
+    if(process.argv.includes('--video-sync')){
+      const {name,arguments:args}=input.params;
+      videoSyncCalls.push({name,args});
+      if(name==='list_models')return asText({ok:true,data:{items:regional?['cn','overseas'].map(region=>({modelCode:'seedance-2.5-'+region,modelName:'Seedance 2.5',region})):
+        [{modelCode:'seedance-2.5',modelName:'Seedance 2.5',parameters:{duration:{allowed:[10]}}}]}});
+      if(name==='generate_video'){
+        assert.equal(args.submit,false,'Only an isolated non-billable draft may be created');
+        return asText({ok:true,data:{createdNodes:[{entityId:'test-only-node'}]}});
+      }
+    }
     if (input.params.name === 'history') return asText({projects:[{id:'remote-project',name:'远端历史项目'}]});
     if (input.params.name === 'episodes') return asText({episodes:[{id:'remote-ep',name:'同事只读 EP04',status:'制作中'},{id:'another-ep',name:'同事只读 EP05'}]});
     if (input.params.name === 'takes') return asText({shots:[{id:'remote-shot',name:'远端镜头一',prompt:'不可变历史提示词',status:'排队',videoUrl:origin+'/history.webm',thumbnailUrl:origin+'/history.png'}]});
@@ -216,8 +228,8 @@ const service = createServer(async (req, res) => {
     const input = JSON.parse(body);
     const content = input.messages?.[0]?.content ?? input.contents?.[0]?.parts ?? '';
     const text = typeof content === 'string' ? content : content.find(item => item.type === 'text' || item.text)?.text ?? '';
-    if (Array.isArray(content) && content.some(item => item.type === 'image_url')) flags.multimodal = text.includes('试听.wav') && text.includes('低频旁白');
-    const session = text.includes('【历史摘要与最近原文】');
+    if (Array.isArray(content) && content.some(item => item.type === 'image_url')) flags.multimodal = text.includes('试听') && text.includes('低频旁白');
+    const session = text.includes('【当前轮参考资产】');
     const compress = text.includes('你是影视制作会话的记忆整理器');
     if (session || compress) apiHistory.push({ text, session, compress, images: Array.isArray(content) ? content.filter(part => part.type === 'image_url').length : 0, model: input.model, effort: input.reasoning_effort, nativeVideos:Array.isArray(content)?content.filter(item=>item.inlineData?.mimeType?.startsWith('video/')).length:0, thinking:input.generationConfig?.thinkingConfig });
     if(text.startsWith('识别影视剧本文本'))return json({choices:[{message:{content:'[{"episode":"EP01","start":1,"end":2},{"episode":"EP05","start":3,"end":4}]'}}]});
@@ -372,7 +384,19 @@ if (noTools) {
   env.PATH = path.join(process.env.SystemRoot, 'System32');
 }
 if(process.argv.includes('--connect-238'))console.log('Isolated paths',directory,hostTemp);
-const startWorkbench = () => spawn(exe, [...(development ? [root] : []), ...displayArgs, '--remote-debugging-port=' + port], { cwd: directory, windowsHide: true, env, stdio: 'ignore' });
+let entry=root;
+if(development&&process.argv.includes('--video-sync')){
+  entry=path.join(directory,'qa.cjs');
+  await writeFile(entry,`const {app}=require('electron');
+  app.on('browser-window-created',(_,w)=>w.webContents.once('did-finish-load',()=>{
+    w.setPosition(-5000,-5000);w.showInactive();
+    w.webContents.on('page-title-updated',(_,title)=>{
+      if(title==='review-fixture')w.webContents.send('workbench:videoConfirm',{id:'fixture',model:'Seedance 2.5',count:1,episode:'EP01',canvas:'模拟画布',segments:['镜1'],settings:'9:16 · 480p · 30 秒'});
+    });
+  }));
+  require(${JSON.stringify(path.resolve(root,'dist/main.cjs'))});`);
+}
+const startWorkbench = () => spawn(exe, [...(development ? [entry] : []), ...displayArgs, '--remote-debugging-port=' + port], { cwd: directory, windowsHide: true, env, stdio: 'ignore' });
 let child = startWorkbench();
 let exited = once(child, 'exit');
 let socket;
@@ -1178,7 +1202,53 @@ try {
   assert.deepEqual(Object.keys(scan).sort(),['antigravity','chrome','codex','node']);
   console.log('Runtime scan:', Object.fromEntries(Object.entries(scan).map(([key, info]) => [key, info?.version ?? null])));
   if (noTools) assert(!scan.node && !scan.antigravity && !scan.codex, 'API-only test contained installed tools');
-  if (process.argv.includes('--connect-238')||process.argv.includes('--mac-theme')) {
+  if(process.argv.includes('--video-sync')){
+    assert(development&&origin.startsWith('http://127.0.0.1:'));
+    tools.push(...['list_projects','search_nodes','list_models','generate_video'].map(name=>({name,inputSchema:{type:'object',properties:{submit:{type:'boolean'}}}})));
+    const server={id:crypto.randomUUID(),name:'local-only',enabled:true,transport:'streamable',url:origin+'/mcp',headers:{},network:'direct',mappings:{},args:[],env:{},command:''};
+    assert.equal((await invoke('config:get')).confirmVideo,true);
+    await invoke('config:save',{servers:[server],routes:{canvas:server.id},confirmVideo:false});
+    await assert.rejects(invoke('jobs:add',{action:'canvas',route:server.id}),/亲自点击/);
+    const p=await invoke('projects:bind',folder);
+    await invoke('dramatv:linkCanvas',p.id,'EP01',{serverId:server.id,projectId:1,canvasId:2,canvasTitle:'EP01',access:'write'});
+    await invoke('projects:saveVideoPrefs',p.id,{model:'seedance-2.5',inputMode:'text',duration:'10'});
+    await invoke('segment:new',p.id,'EP01');
+    const s=(await invoke('projects:list')).find(row=>row.id===p.id).segments.EP01[0];
+    await invoke('segment:save',p.id,'EP01',{...s,prompt:'隔离草稿，禁止实际提交',assets:[]});
+    await evaluate('setTimeout(()=>window.close(),50);true');socket.close();await exited;
+    child=startWorkbench();exited=once(child,'exit');await connect();
+    await waitFor(()=>evaluate("!!document.querySelector('.region-web')"),15000);
+    assert.equal((await invoke('config:get')).confirmVideo,false);
+    await invoke('config:save',{confirmVideo:true});
+    await waitFor(()=>invoke('window:isShown'),5000);
+    await delay(400);
+    const {x,y,ok}=await evaluate("(()=>{const e=document.querySelector('button[data-video-action=draft]');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,ok:e.contains(document.elementFromPoint(x,y))}})()");
+    assert(ok);
+    for(const type of ['mousePressed','mouseReleased'])await cdp('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
+    await waitFor(async()=>(await invoke('jobs:list')).some(j=>j.detail?.includes('创建新视频草稿')),12000);
+    await waitFor(()=>videoSyncCalls.some(c=>c.name==='generate_video'&&c.args.submit===false),12000);
+    assert.equal(videoSyncCalls.filter(c=>c.name==='generate_video').length,1);
+    assert(!videoSyncCalls.some(c=>c.name==='await_generation'));
+    regional=true;
+    await evaluate("document.querySelector('.video-model-source .icon-button').click();true");
+    await waitFor(()=>evaluate("document.querySelector('.video-model-source')?.textContent.includes('重选')"),8000);
+    await evaluate("document.querySelector('.preset-model-combo').focus();true");
+    for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
+    await waitFor(()=>evaluate("[...document.querySelectorAll('.combo-option')].filter(o=>/国内|海外/.test(o.textContent)).length===2"),4000);
+    for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await waitFor(()=>evaluate("!document.querySelector('[data-combo-menu]')"),4000);
+    await delay(400); // let Radix return focus before opening the review fixture
+    await evaluate("document.title='review-fixture';true");
+    await waitFor(()=>evaluate("!!document.querySelector('.video-review input[type=checkbox]')"),5000);
+    assert(await evaluate("document.querySelector('.video-review').innerText.includes('Seedance 2.5')"));
+    await delay(350);
+    const focus=await evaluate("document.activeElement.textContent.trim().slice(0,10) || document.activeElement.title");
+    const clip=await evaluate("(()=>{const {x,y,width,height}=document.querySelector('.video-review').closest('[role=dialog]').getBoundingClientRect();return {x:x-9,y:y-9,width:width+18,height:height+18,scale:1}})()");
+    const capture=await cdp('Page.captureScreenshot',{format:'png',clip});
+    await writeFile(path.join(root,'.build-cache','review-draft239.png'),Buffer.from(capture.data,'base64'));
+    assert.equal(focus,'取消');
+    console.log('Draft-only UI, generation gesture guard, confirmation persistence and MCP region refresh passed');
+  } else if (process.argv.includes('--connect-238')||process.argv.includes('--mac-theme')) {
     const click = async selector => {
       await waitFor(() => evaluate('!!document.querySelector(' + JSON.stringify(selector) + ')'), 8000);
       await evaluate('document.querySelector(' + JSON.stringify(selector) + ').click();true');
@@ -1418,9 +1488,9 @@ try {
     const episode = await invoke('projects:episode', project.id, 'EP01');
     assert(episode.script.includes('镜头缓慢推进'));
     assert(!episode.assets.some(asset=>asset.path.endsWith('/参考图/杂牌.png')));
-    const paths = Object.fromEntries(episode.assets.map(asset => [asset.name, asset.path]));
+    const paths = Object.fromEntries(episode.assets.map(asset => [path.basename(asset.path), asset.path]));
     assert.deepEqual([...new Set(episode.assets.map(asset => asset.role))].sort(), ['blocking', 'character', 'prop', 'scene', 'voice']);
-    const voice = episode.assets.find(asset => asset.name === '试听.wav');
+    const voice = episode.assets.find(asset => path.basename(asset.path) === '试听.wav');
     const playback = await evaluate(`new Promise(resolve => {
       const audio = new Audio(); const timer = setTimeout(() => resolve(false), 3500);
       audio.onloadedmetadata = () => { audio.currentTime = 0.15; };
@@ -1455,10 +1525,19 @@ try {
     assert.equal(draft.references[0].id, 'existing-person');
     assert.equal(draft.unmatched.length, 4);
     await invoke('canvas:bindings', project.id, 'EP01', server.id, draft.references);
+    // A renderer without an explicit human gesture cannot create a video task.
+    // Seed only a pending result in this temporary project, then use the real read-only polling path.
+    await assert.rejects(invoke('jobs:add',{...scope,action:'canvas',route:server.id,segment}),/亲自点击/);
+    assert.match(project.id,/^[a-f0-9]{24}$/);
+    const localFile=path.join(directory,'data','projects',project.id+'.json');
+    const fixture=JSON.parse(await readFile(localFile,'utf8'));
+    assert(Object.values(fixture.bindings).flat().some(item=>item.link==='asset://person'));
+    fixture.canvas={['EP01:'+segment.id]:{server:server.id,context:{jobId:'local-canvas',generationToken:'mock-result'}}};
+    await writeFile(localFile,JSON.stringify(fixture));
     const jobs = await Promise.all([
       invoke('jobs:add', { ...scope, action: 'prompt', route: api.id, segment, promptInputs: {
         assets: selectedAssets.filter(file => file !== paths['试听.wav']), script: 'full', excerpt: '', voice: true, skillIds: ['skill-smoke'], instructions: firstRequest } }),
-      invoke('jobs:add', { ...scope, action: 'canvas', route: server.id, segment, references: draft.references }),
+      invoke('jobs:add', { ...scope, action: 'result', route: server.id, segment }),
     ]);
     const [textResult] = await Promise.all(jobs.map(job => waitJob(job.id)));
     assert.match(textResult.output, /逆光/);
@@ -1479,7 +1558,7 @@ try {
     assert.equal(apiHistory.at(-1).images, 0);
     assert.equal(apiHistory.at(-1).model, 'switched-model');
     assert(peakRequests >= 2, 'Text and video canvas requests did not overlap');
-    assert(flags.multimodal && flags.references && flags.result && flags.uploaded.includes('试听.wav') && !flags.uploaded.includes('人物.png'));
+    assert(flags.multimodal && !flags.references && flags.result && !flags.uploaded.length);
     const [video] = (await getProject()).results;
     assert(video?.kind === 'video', 'MCP result was not saved as video');
     await invoke('result:flag', project.id, video.id, 'favorite', true);
@@ -1536,7 +1615,7 @@ try {
       assert.equal(parsed.enabled, false);
       const added = await invoke('mcp:confirm', parsed);
       assert.equal(added.tools.length, 8);
-      assert.equal(added.config.servers.find(server => server.name === '自动画布').enabled, true);
+      assert.equal(added.config.servers.find(row => row.url === parsed.url && row.enabled)?.enabled, true);
       const fakeAgy=path.join(directory,'antigravity-test.mjs');
       await writeFile(fakeAgy,[
         "import readline from 'node:readline';import fs from 'node:fs';import path from 'node:path';",
@@ -1599,15 +1678,18 @@ try {
       sessionBefore = turn.session;
     }
     assert.equal(sessionBefore.total, 11);
-    assert.equal(sessionBefore.compressed, 5);
-    assert.equal(sessionBefore.turns.length, 6);
-    assert.match(sessionBefore.summary.style, /冷色逆光/);
-    assert(apiHistory.some(payload => payload.compress && payload.images === 0));
+    assert.equal(sessionBefore.compressed, 6);
+    assert.equal(sessionBefore.turns.length, 11);
+    assert.match(sessionBefore.summary.revisions, /精修轮次/);
+    assert(!apiHistory.some(payload => payload.compress), 'Local compaction must not spend model quota');
     const stored = JSON.parse(await readFile(path.join(directory, 'data', 'sessions', project.id, 'EP01.json'), 'utf8'));
     assert.equal(stored.total, 11);
     assert(!JSON.stringify(stored).includes(cover.toString('base64')));
     const manual = await invoke('session:compress', project.id, 'EP01', api.id);
-    assert.equal(manual.turns.length, 5);
+    assert.equal(manual.turns.length, 11);
+    assert.equal(manual.compressed,8);
+    assert.match(manual.summary.style, /冷色逆光/);
+    assert(apiHistory.some(payload => payload.compress && payload.images === 0));
     await invoke('session:summary', project.id, 'EP01', {...manual.summary, openQuestions:'人工确认时长'}, manual.updated);
     assert.equal((await invoke('session:get', project.id, 'EP01')).summary.openQuestions, '人工确认时长');
     if (scan.node?.ready) {
@@ -1644,6 +1726,8 @@ try {
     await assert.rejects(()=>invoke('projects:saveMapping',longProject.id,mapped),/剧本路径或格式无效/);
     const longScope = {projectId:longProject.id,episode:'EP01'};
     const [longShot] = (await invoke('segment:new',longProject.id,'EP01')).segments.EP01;
+    const initialContext=(await invoke('config:get')).context;
+    await invoke('config:save',{context:{...initialContext,limits:{...initialContext.limits,[longApi.id]:1000000}}});
     const pre = await invoke('session:estimate',longProject.id,'EP01',longApi.id,'','series','',['skill-smoke']);
     assert.equal(pre.budget.tokens, 1000000);
     assert(pre.tokens > 48000 && pre.tokens < 1000000 && pre.episodes >= 1);
@@ -1691,14 +1775,16 @@ try {
     assert.deepEqual(remoteCalls,{video:0,image:0});
     const statuses = await invoke('history:read',historyView,{action:'status',projectId:'remote-project',episodeId:'remote-ep'});
     assert.equal(statuses.rows[0].state,'已完成');
+    const thumbCount=(await invoke('history:stats')).tokens;
     const remoteVideo = await invoke('history:media',historyView,'remote-shot','video');
+    assert.equal((await invoke('history:stats')).tokens,thumbCount+1);
     const remoteResult = await evaluate('new Promise(resolve => { const video=document.createElement("video"); const timer=setTimeout(()=>finish(0),4500); function finish(result) { clearTimeout(timer); video.removeAttribute("src"); video.load(); resolve(result); } video.onloadedmetadata=()=>finish(video.duration); video.onerror=()=>finish(0); video.src=' + JSON.stringify(remoteVideo) + '; })');
     assert(remoteResult >= 1, 'Remote video did not stream through the private protocol');
     assert.match(remoteRange,/^bytes=/);
     assert.equal(remoteCalls.image,0);
     assert.equal((await invoke('history:associate',historyView,project.id,'remote-project','remote-ep')).historyLinks[server.id].episodeId,'remote-ep');
     await invoke('history:stop',historyView);
-    assert.equal((await invoke('history:stats')).tokens,0);
+    assert.equal((await invoke('history:stats')).tokens,thumbCount,'Video stream released, thumbnail handles live until the view closes');
     await invoke('history:close',historyView);
     const metrics = await invoke('history:stats');
     assert.equal(metrics.views,0);
@@ -1715,7 +1801,7 @@ try {
     })()`);
     await waitFor(() => evaluate("!!document.querySelector('.dialog-body input')"));
     await evaluate(`(() => {
-      const input = document.querySelector('input[placeholder="粘贴工程目录路径"]');
+      const input = document.querySelector('[aria-label="手动绑定本地工程文件夹"] .dialog-body input');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(folder)});
       input.dispatchEvent(new Event('input', {bubbles:true}));
       return true;
@@ -1756,7 +1842,9 @@ try {
     }
     async function appearance(label) {
       await openLook();
-      await chooseCombo('[aria-label=设置中心] .appearance-grid .field:first-child .combo-trigger',label);
+      const tone=label==='深色暗黑'?'dark':'light';
+      await evaluate("document.querySelector('[data-tone="+tone+"]').click();true");
+      await waitFor(()=>evaluate("document.querySelector('.app-shell').dataset.theme==="+JSON.stringify(tone)));
       await closeLook();
     }
     assert(await evaluate("![...document.querySelectorAll('.topbar button')].some(button=>button.textContent.trim()==='外观')"));
@@ -1765,8 +1853,8 @@ try {
     await waitFor(() => evaluate("!!document.querySelector('[aria-label=出词引擎]:not(:disabled)')"));
     await chooseCombo('[aria-label=出词引擎]','百万窗口 API');
     await waitFor(() => evaluate("document.querySelector('.memory-count')?.title.includes('1,000,000')"));
-    const freshPercent = await waitFor(() => evaluate("Number(document.querySelector('.memory-count')?.textContent.match(/0 轮 · 约 ([0-9]+)%/)?.[1]) || 0"));
-    assert(freshPercent > 45 && freshPercent < 95,'Unexpected empty-conversation usage: ' + freshPercent);
+    const freshPercent = await waitFor(() => evaluate("Number(document.querySelector('.memory-count')?.textContent.match(/活跃 0 轮 .*?([0-9]+)%/)?.[1]) || 0"));
+    assert(freshPercent > 20 && freshPercent < 35,'Unexpected empty-conversation usage: ' + freshPercent);
     console.log('Native-size agent view at 0 rounds: ' + freshPercent + '%.');
     await clickButton('本集剧本');
     await waitFor(() => evaluate("document.querySelector('.script-reader article')?.textContent.includes('仅本集开场')"));
@@ -1776,9 +1864,9 @@ try {
     await chooseCombo('[aria-label=切换工程]','测试短剧');
     await waitFor(() => evaluate("document.querySelector('.asset-card img')?.naturalWidth > 0"));
     await clickButton('站位图');
-    await waitFor(() => evaluate("!!document.querySelector('[aria-label=\"更换 站位.png\"]')"));
-    await clickButton('更换 站位.png');
-    await chooseCombo('[aria-label=更换同类资产] .combo-trigger','站位备用.png');
+    await waitFor(() => evaluate("!!document.querySelector('[aria-label=\"更换 站位\"]')"));
+    await clickButton('更换 站位');
+    await chooseCombo('[aria-label=更换同类资产] .combo-trigger','站位备用');
     await clickButton('确认更换');
     await waitFor(async () => (await getProject()).segments.EP01[0].assets.includes(paths['站位备用.png']));
     if (scan.node?.ready) {
@@ -1805,7 +1893,9 @@ try {
         await evaluate("document.querySelector('[aria-label=\"导入 / 更新剧本\"] button[title=关闭]')?.click(); true");
       }
     }
-    await clickButton('删除视频候选');
+    await evaluate("[...document.querySelectorAll('.preview-pane button')].find(b=>b.textContent.trim().startsWith('本地('))?.click();true");
+    await waitFor(()=>evaluate("!!document.querySelector('[aria-label=移除本地视频候选]')"));
+    await clickButton('移除本地视频候选');
     await waitFor(async () => (await getProject()).results[0].deletedAt);
     await clickButton('撤销');
     await waitFor(async () => !(await getProject()).results[0].deletedAt);
@@ -1824,7 +1914,11 @@ try {
     await clickButton('单窗专注');
     await clickButton('最小化智能体出词');
     await clickButton('恢复智能体出词');
-    await waitFor(() => evaluate("document.querySelector('.memory-count')?.textContent.includes('11 轮')"));
+    await waitFor(async () => {
+      const session=await invoke('session:get',project.id,'EP01');
+      const active=session.turns.filter(t=>t.time>(session.contextResetAt??0)).length;
+      return session.total===11 && await evaluate("document.querySelector('.memory-count')?.textContent.includes('活跃 "+active+" 轮')");
+    });
     if (scan.antigravity?.ready) await chooseCombo('[aria-label=出词引擎]','Antigravity CLI');
     assert(await evaluate("document.querySelector('.reference-chips img')?.getAttribute('src').startsWith('workbench-media:')"));
     await clickButton('填入输入框');
@@ -1848,7 +1942,7 @@ try {
         const {top, height} = button.getBoundingClientRect();
         return top + height / 2;
       });
-      return fits('.segment-actions','.route-control, button',6)&&fits('.inspector-toolbar','button',5)&&
+      return fits('.segment-compact-actions','button',4)&&fits('.inspector-toolbar','button',5)&&
         Math.max(...centers) - Math.min(...centers) <= 1;
     }).toString()+')()');
     for (const [width, height] of [[1280, 720],[1440, 900],[1920, 1080]]) {
@@ -1863,7 +1957,7 @@ try {
           const centerIsVisible = selector => { const target = document.querySelector(selector); const r = target.getBoundingClientRect(); return target.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2)); };
           const panel = rect('.agent-pane'), composer = rect('.agent-composer'), status = rect('.studio-status'), studio = rect('.studio-main');
           return { toolbar:rect('.topbar').height, rail:rect('.left-rail').width,
-            engine:onScreen(rect('[aria-label="出词引擎"]'),panel) && centerIsVisible('[aria-label="出词引擎"]'), target:onScreen(rect('[aria-label="目标分段"]'),panel) && centerIsVisible('[aria-label="目标分段"]'),
+            engine:onScreen(rect('[aria-label="出词引擎"]'),panel) && centerIsVisible('[aria-label="出词引擎"]'), target:onScreen(rect('[aria-label="关联分段（可选）"]'),panel) && centerIsVisible('[aria-label="关联分段（可选）"]'),
             composer:onScreen(composer,panel), disjoint:studio.bottom <= status.top+1, dock: status.bottom <= innerHeight+1,
             overflow:document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.asset-filters')].some(element => element.scrollWidth > element.clientWidth + 1), split:!!rect('.preview-pane') };
         })()`);
@@ -2058,7 +2152,7 @@ try {
     console.log('Agent model/effort, streaming/cancellation, mixed files, native and sampled video, and thumbnail cache passed.');
     for (const surface of ['glass', 'contrast']) {
       await openLook();
-      await chooseCombo('[aria-label=设置中心] .appearance-grid .field:nth-child(3) .combo-trigger',surface === 'glass' ? '细腻毛玻璃' : '高对比剪辑台');
+      await chooseCombo('[aria-label=设置中心] .appearance-grid .field:nth-child(2) .combo-trigger',surface === 'glass' ? '细腻毛玻璃' : '高对比剪辑台');
       await waitFor(() => evaluate('document.querySelector(".app-shell").dataset.surface === ' + JSON.stringify(surface)));
       await waitFor(async () => (await invoke('config:get')).appearance.surface === surface);
       await closeLook();
@@ -2070,11 +2164,11 @@ try {
     await waitFor(() => evaluate("!!document.querySelector('.settings-nav')"));
     await clickButton('外观与主题');
     await waitFor(()=>evaluate("!!document.querySelector('.skin-swatch')"));
-    for (const label of ['Catppuccin Mocha · 奶油暗色','Tokyo Night · 霓虹深夜','Rosé Pine · 柔雾玫瑰','Linear Obsidian · 极简黑曜','Editorial Paper · 温润暖白']) {
-      await clickButton(label);
-      assert(await evaluate("[...document.querySelectorAll('.skin-swatch')].find(b=>b.textContent.trim()===" + JSON.stringify(label) + ").getAttribute('aria-pressed') === 'true'"));
+    for (const skin of ['forest','sand','dawn']) {
+      await evaluate("document.querySelector('.skin-swatch[data-style="+skin+"]').click();true");
+      await waitFor(async ()=>(await invoke('config:get')).appearance.skin===skin);
     }
-    await chooseCombo('[aria-label=设置中心] .field:has(> span) .combo-trigger[data-value=arcs]','双条微进度柱');
+    await chooseCombo('[aria-label=设置中心] .field:has(> span) .combo-trigger[data-value=arcs]','均衡电量');
     await waitFor(() => evaluate("document.querySelector('.quota-trigger').dataset.quotaIcon === 'bars'"));
     await clickButton('AI 定制皮肤');
     if (await evaluate("!!document.querySelector('[aria-label=\"AI 定制皮肤\"]')")) {
@@ -2121,7 +2215,7 @@ try {
       await assert.rejects(()=>invoke('mcp:test',{...viaMcp,network:'direct'}));
       assert.equal(throughProxy.length,tracked,'强制直连不应向代理发送 CONNECT');
       proxyMedia=true;
-      await waitJob((await invoke('jobs:add',{...scope,segment,action:'canvas',route:server.id,references:draft.references})).id);
+      await waitJob((await invoke('jobs:add',{...scope,segment,action:'result',route:server.id})).id);
       assert(throughProxy.includes('agent-proxy.invalid:80')&&throughProxy.includes('media-proxy.invalid:80'));
     } finally {
       proxyMedia=false;

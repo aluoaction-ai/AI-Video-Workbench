@@ -20,7 +20,7 @@ import { historyHandlers } from './mcp-history';
 import { stabilizerStatus, networkDetails, networkNode } from './network';
 import { themeHandlers } from './themes';
 import { clipHandlers } from './episode-clips';
-import { projectHandlers, stopProjectWatch } from './projects';
+import { projectGet,projectHandlers, stopProjectWatch } from './projects';
 import { readRules } from './project-rules';
 import { sessionHandlers } from './sessions';
 import { productionHandlers } from './production';
@@ -229,21 +229,53 @@ else {
     const window = primaryWindow();
     if(window)restoreWindow(window);
   });
+  let pendingVideo:{id:string;owner:number;finish:(allow:boolean)=>void}|undefined;
   ipcMain.handle('workbench', async (event, channel: unknown, values: unknown) => {
     try {
       if (event.senderFrame?.url !== rendererUrl || event.senderFrame.parent ||
-          typeof channel !== 'string' || !Array.isArray(values) || !Object.hasOwn(handlers, channel)) throw new Error('调用未获授权');
+          typeof channel !== 'string' || !Array.isArray(values) || (!Object.hasOwn(handlers, channel)&&channel!=='video:answer')) throw new Error('调用未获授权');
+      if(channel==='video:answer'){
+        const request=pendingVideo;
+        if(!request||request.id!==values[0]||request.owner!==event.sender.id)throw Error('确认已过期，请重新操作');
+        const allow=values[1]===true;
+        if(allow&&values[2]===true)updateConfig({confirmVideo:false});
+        request.finish(allow);
+        return true;
+      }
       if(channel==='updates:install' && runningJobs().length)throw Error('仍有任务在运行，请完成后再安装更新');
       if(channel==='jobs:add' && ['canvas','batchCanvas'].includes(values[0]?.action)){
         const window=BrowserWindow.fromWebContents(event.sender);
         if(!window || !window.isVisible() || window.isMinimized())throw Error('请返回工作台确认生成');
         const spec=values[0];
-        const count=spec.action==='batchCanvas'?spec.segments?.length:1;
-        const result=await dialog.showMessageBox(window,{type:'question',title:'确认生成视频',
-          message:'提交 '+String(spec.episode)+' 的 '+String(count)+' 段视频？',
-          detail:'将向所选平台提交生成任务，可能消耗额度。仅查看已有视频请取消。',
-          buttons:['取消','确认生成视频'],defaultId:0,cancelId:0,noLink:true});
-        if(result.response!==1)throw Error('已取消，未提交视频');
+        if(spec.videoOptions?.submit!==false&&getConfig().confirmVideo){
+          if(pendingVideo)throw Error('请先完成当前视频确认');
+          const requestId=randomUUID(), owner=event.sender;
+          const segments=spec.action==='batchCanvas'?spec.segments:[spec.segment];
+          const opts=spec.videoOptions??{};
+          const link=projectGet(spec.projectId).canvasLinks?.[spec.episode];
+          const details={id:requestId,episode:spec.episode,count:segments.length,
+            canvas:link?.serverId===spec.route?link?.canvasTitle:getConfig().servers.find(s=>s.id===spec.route)?.name,
+            model:opts.model||'画布默认',settings:[opts.aspectRatio,opts.resolution,opts.duration==='-1'?'智能时长':opts.duration&&opts.duration+' 秒'].filter(Boolean).join(' · '),
+            segments:segments.slice(0,20).map((s:{shot:number;part:number})=>'镜'+s.shot+' · 第'+s.part+'段')};
+          const allowed=await new Promise<boolean>(resolve=>{
+            const cancel=()=>finish(false);
+            const timer=setTimeout(cancel,120000);
+            function finish(ok:boolean){
+              if(pendingVideo?.id!==requestId)return;
+              clearTimeout(timer);owner.off('destroyed',cancel);
+              pendingVideo=undefined;
+              resolve(ok);
+              if(!owner.isDestroyed())owner.send('workbench:videoConfirm',null);
+            }
+            pendingVideo={id:requestId,owner:owner.id,finish};
+            owner.once('destroyed',cancel);
+            owner.send('workbench:videoConfirm',details);
+          });
+          if(!allowed||window.isDestroyed()||!window.isVisible()||window.isMinimized())throw Error('已取消，未提交视频');
+          const now=projectGet(spec.projectId).canvasLinks?.[spec.episode];
+          if(now?.canvasId!==link?.canvasId||now?.projectId!==link?.projectId||now?.serverId!==link?.serverId)
+            throw Error('画布已变更，请重新确认');
+        }
       }
       return await handlers[channel](...values);
     } catch (error) { throw new Error(errorText(error)); }

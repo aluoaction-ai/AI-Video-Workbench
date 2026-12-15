@@ -1286,7 +1286,7 @@ export const projectHandlers: Record<string, Handler> = {
     const prefs = objectPayload<import('../shared').VideoGenOptions>(value);
     return projectUpdate(textPayload(id), project => {
       project.videoPrefs = {
-        ...(typeof prefs.model === 'string' ? { model: prefs.model.slice(0, 120) } : {}),
+        ...(typeof prefs.model === 'string' ? { model: prefs.model.slice(0, 512) } : {}),
         ...(typeof prefs.inputMode === 'string' && ['text', 'first_frame', 'first_last', 'reference', 'multimodal'].includes(prefs.inputMode) ? { inputMode: prefs.inputMode } : {}),
         ...(typeof prefs.aspectRatio === 'string' ? { aspectRatio: prefs.aspectRatio.slice(0, 40) } : {}),
         ...(typeof prefs.resolution === 'string' ? { resolution: prefs.resolution.slice(0, 40) } : {}),

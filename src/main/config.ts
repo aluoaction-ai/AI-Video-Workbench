@@ -102,6 +102,7 @@ export function getConfig(): Config {
     hasCompletedOnboarding: saved.hasCompletedOnboarding ?? (guideDismissed === true || saved !== defaultConfig),
     appearance: cleanAppearance(saved.appearance),
     context,
+    confirmVideo:saved.confirmVideo!==false,
     closeBehavior:closeBehavior(saved.closeBehavior),
     quotaRefreshMinutes:quotaRefreshMinutes(saved.quotaRefreshMinutes),
     usageLimits: cleanBank(defaultConfig.usageLimits,saved.usageLimits),
@@ -151,6 +152,7 @@ export function updateConfig(patch: Partial<Config>) {
   for(const key of ['identify','split','prompt'] as const)next.routes[key]=normalizeRoute(next.routes[key],next.tools.antigravity);
   next.context = cleanContext(next.context);
   next.appearance = cleanAppearance(next.appearance);
+  next.confirmVideo=next.confirmVideo!==false;
   next.closeBehavior=closeBehavior(next.closeBehavior);
   next.quotaRefreshMinutes=quotaRefreshMinutes(next.quotaRefreshMinutes);
   next.engines = next.engines.map(cleanEngine);

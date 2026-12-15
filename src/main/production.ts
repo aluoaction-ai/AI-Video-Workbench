@@ -19,7 +19,9 @@ import { agentReferences,retainAgentFiles } from './agent-files';
 import { continueSession } from './sessions';
 import { mimeOf } from './assets';
 import { networkClient } from './network';
-import { callMcp, fillTemplate, listMcp, withMcp } from './mcp';
+import { videoPrompt,checkPromptLength,requireDraftSupport } from './video-request';
+import { CanvasRejection, canvasFailure,callMcp, fillTemplate, listMcp, withMcp } from './mcp';
+import { canBatchRegions, regionArgs, selectLiveModel } from './mcp-catalog';
 import { decodeToolResult, ensureDramaTvAssetUploaded, ensureDramaTvAssetsBatchUploaded, ensureDramaTvConnections, extractBatchNodeIds, extractNodeId, isDramaTvTools, isPermissionDeniedError, listDramaTvCanvasAssets, parseMcpModels, recordCanvasAccess, resolveEpisodeCanvasLink, sceneCodeForMode, verifyDramaTvNodes } from './dramatv-mcp';
 import { finishIdentification, runningJobs, scheduleTask, setIdentificationRetry, type TaskRuntime } from './tasks';
 import { savedIdentification, type TaskSelection } from './identification-store';
@@ -467,6 +469,14 @@ export function validateDramaTvGenerationRequest(
     if (hasAudio && modelSpec.maxAudios === 0) {
       throw new Error('所选模型「' + modelSpec.name + '」不支持音频参考，请改用 Seedance 2.5 / Wan 3.0 或移除音频素材');
     }
+    const caps = [
+      ['图片',modelSpec.maxImages,sources.filter(s=>s.mediaType==='image').length],
+      ['视频',modelSpec.maxVideos,sources.filter(s=>s.mediaType==='video').length],
+      ['音频',modelSpec.maxAudios,sources.filter(s=>s.mediaType==='audio').length],
+      ['合计',modelSpec.maxSources,sources.length],
+    ] as const;
+    for(const [kind,max,count] of caps)if(max!==undefined&&count>max)
+      throw Error(modelSpec.name+' 的参考素材超限：'+kind+' '+count+' 项，上限 '+max);
     if (opts.aspectRatio && modelSpec.aspectRatios.length && !modelSpec.aspectRatios.includes(opts.aspectRatio)) {
       throw new Error('模型「' + modelSpec.name + '」不支持画幅 ' + opts.aspectRatio + '（可选：' + modelSpec.aspectRatios.join(', ') + '）');
     }
@@ -511,6 +521,7 @@ async function canvas(spec: WorkSpec, project: Project, server: McpServer, image
   const outputs = await withMcp(server, async client => {
     const tools = await listMcp(client,signal);
     const nativeDramaTv = isDramaTvTools(tools) && !server.mappings.generate?.tool;
+    if(spec.action==='canvas'&&spec.videoOptions?.submit===false)requireDraftSupport(tools,nativeDramaTv);
     if (nativeDramaTv) {
       let targetServerId = server.id;
       let targetProjectId = 0;
@@ -535,6 +546,7 @@ async function canvas(spec: WorkSpec, project: Project, server: McpServer, image
           run.state === 'submitting' && run.serverId === server.id && run.projectId === link.projectId &&
           run.canvasId === link.canvasId && run.segmentId === segment.id && Date.now() - run.createdAt < 10 * 60_000
         );
+        if(pendingRun&&spec.videoOptions?.submit===false)throw Error('上次提交回执不明，请在网页核对后再建框');
         if (pendingRun?.idempotencyKey.startsWith('wb-bvid-')) throw new Error('本段批量提交回执不明，请先在画布核对，暂缓重复提交');
         if (pendingRun && tools.some(t => t.name === 'search_nodes')) {
           update('核对上次未收回执的提交记录（防重复扣费）');
@@ -625,27 +637,19 @@ async function canvas(spec: WorkSpec, project: Project, server: McpServer, image
           }
 
           const opts = spec.videoOptions ?? {};
-          // Fetch live model spec for strict semantic validation BEFORE paying (#05), and auto-pick default model if omitted
-          let modelSpec: McpVideoModel | undefined;
-          let effectiveModel = opts.model || '';
+          // Recheck the exact user's choice. Never substitute another model or region.
+
           const preliminaryMode: VideoInputMode = opts.inputMode ?? (
             orderedSources.some(s => s.mediaType === 'audio' || s.mediaType === 'video') ? 'multimodal'
               : orderedSources.length === 0 ? 'text' : orderedSources.length === 1 ? 'first_frame' : orderedSources.length === 2 ? 'first_last' : 'reference'
           );
-          if (tools.some(t => t.name === 'list_models')) {
-            try {
-              const mRaw = decodeToolResult(await callMcp(client, tools, 'list_models', {
-                projectId: link.projectId, canvasId: link.canvasId, sceneCode: sceneCodeForMode[preliminaryMode],
-              }, signal));
-              const catalog = parseMcpModels(mRaw);
-              modelSpec = effectiveModel ? catalog.find(m => m.modelCode === effectiveModel) : catalog[0];
-              if (effectiveModel && catalog.length && !modelSpec) throw new Error('当前画布不支持所选模型，请重新选择模型');
-              if (!effectiveModel && modelSpec) effectiveModel = modelSpec.modelCode;
-            } catch (error) {
-              signal.throwIfAborted();
-              if (effectiveModel) throw error;
-            }
-          }
+          if(!tools.some(t=>t.name==='list_models'))throw Error('缺少模型目录，无法安全核对所选模型和线路');
+          const mRaw = decodeToolResult(await callMcp(client, tools, 'list_models', {
+            projectId: link.projectId, canvasId: link.canvasId, sceneCode: sceneCodeForMode[preliminaryMode],
+          }, signal));
+          const modelSpec=selectLiveModel(parseMcpModels(mRaw,tools),opts.model);
+          task.actual?.([modelSpec.name,modelSpec.region].filter(Boolean).join(' · '));
+          const effectiveModel=modelSpec.modelCode;
           const validated = validateDramaTvGenerationRequest({ ...opts, model: effectiveModel || undefined }, orderedSources, modelSpec);
           const sourceNodeIds = validated.sourceNodeIds;
 
@@ -656,10 +660,10 @@ async function canvas(spec: WorkSpec, project: Project, server: McpServer, image
           const args: Record<string, unknown> = {
             projectId: link.projectId,
             canvasId: link.canvasId,
-            prompt: segment.prompt,
+            prompt: checkPromptLength(tools,videoPrompt(segment.prompt,orderedSources,validated.mode)),
             title,
             idempotencyKey,
-            ...(effectiveModel ? { model: effectiveModel } : {}),
+            ...(effectiveModel ? { model: effectiveModel } : {}), ...regionArgs(modelSpec),
             inputMode: validated.mode,
             ...(opts.aspectRatio ? { aspectRatio: opts.aspectRatio } : {}),
             ...(opts.resolution ? { resolution: opts.resolution } : {}),
@@ -682,12 +686,16 @@ async function canvas(spec: WorkSpec, project: Project, server: McpServer, image
 
           const submitLockKey = `${spec.projectId}:${episode}:${segment.id}:${server.id}`;
           submittingCanvasKeys.add(submitLockKey);
-          update('在「' + link.canvasTitle + '」创建新视频窗口并提交生成');
+          update('在「' + link.canvasTitle + (opts.submit===false?'」创建视频草稿并连线，不提交生成':'」创建新视频窗口并提交生成'));
           task.noRetry();
           let generated: unknown;
           try {
             generated = await callMcp(client, tools, 'generate_video', args, signal);
           } catch (err) {
+            if(err instanceof CanvasRejection){
+              saveCanvasRun(spec.projectId,{...initialRun,state:'failed',error:err.message,updatedAt:Date.now()});
+              throw err;
+            }
             if (isPermissionDeniedError(err)) {
               const msg = err instanceof Error ? err.message : String(err);
               saveCanvasRun(spec.projectId, { ...initialRun, state: 'failed', error: msg, updatedAt: Date.now() });
@@ -701,7 +709,7 @@ async function canvas(spec: WorkSpec, project: Project, server: McpServer, image
           }
           const value = decodeToolResult(generated);
           if (value && typeof value === 'object' && value.ok === false) {
-            const msg = String(value.error?.message ?? value.message ?? '画布拒绝视频生成请求');
+            const msg = canvasFailure(value)?.message??String(value.error?.message ?? value.message ?? '画布拒绝视频生成请求');
             saveCanvasRun(spec.projectId, { ...initialRun, state: 'failed', error: msg, updatedAt: Date.now() });
             if (isPermissionDeniedError(msg)) {
               recordCanvasAccess(spec.projectId, episode, 'readonly', msg, '仅观察', { serverId: link.serverId, projectId: link.projectId, canvasId: link.canvasId });
@@ -1033,22 +1041,16 @@ async function batchCanvas(spec: WorkSpec, project: Project, server: McpServer, 
     // Step 2: Resolve model contract and validate EVERY segment BEFORE submitting any billable call!
     const modelCache = new Map<VideoInputMode, McpVideoModel[]>();
     const getModelSpec = async (mode: VideoInputMode): Promise<{ code: string; spec?: McpVideoModel }> => {
-      if (!modelCache.has(mode) && tools.some(t => t.name === 'list_models')) {
-        try {
-          const raw = decodeToolResult(await callMcp(client, tools, 'list_models', {
-            projectId: link.projectId, canvasId: link.canvasId, sceneCode: sceneCodeForMode[mode],
-          }, signal));
-          modelCache.set(mode, parseMcpModels(raw));
-        } catch (error) {
-          signal.throwIfAborted();
-          if (opts.model) throw error;
-          modelCache.set(mode, []);
-        }
+      if(!tools.some(t=>t.name==='list_models'))throw Error('缺少模型目录，无法安全核对批量模型和线路');
+      if(!modelCache.has(mode)){
+        const raw=decodeToolResult(await callMcp(client,tools,'list_models',{
+          projectId:link.projectId,canvasId:link.canvasId,sceneCode:sceneCodeForMode[mode],
+        },signal));
+        modelCache.set(mode,parseMcpModels(raw,tools));
       }
-      const list = modelCache.get(mode) ?? [];
-      const hit = opts.model ? list.find(m => m.modelCode === opts.model) : list[0];
-      if (opts.model && list.length && !hit) throw new Error('当前画布不支持所选模型，请重新选择模型');
-      return { code: opts.model || hit?.modelCode || '', spec: hit };
+      const hit=selectLiveModel(modelCache.get(mode)!,opts.model);
+      task.actual?.([hit.name,hit.region].filter(Boolean).join(' · '));
+      return {code:hit.modelCode,spec:hit};
     };
 
     const batchId = randomUUID();
@@ -1071,9 +1073,9 @@ async function batchCanvas(spec: WorkSpec, project: Project, server: McpServer, 
       const validated = validateDramaTvGenerationRequest({ ...opts, model: modelCode || undefined, inputMode: inferredMode }, sources, modelSpec);
       const title = '镜' + shotNumber(seg.shot) + '_第' + shotNumber(seg.part) + '段' + (seg.title ? ' ' + seg.title : '');
       const payload: Record<string, unknown> = {
-        prompt: seg.prompt,
+        prompt: checkPromptLength(tools,videoPrompt(seg.prompt,sources,validated.mode)),
         title,
-        ...(modelCode ? { model: modelCode } : {}),
+        ...(modelCode ? { model: modelCode } : {}), ...regionArgs(modelSpec),
         inputMode: validated.mode,
         ...(opts.aspectRatio ? { aspectRatio: opts.aspectRatio } : {}),
         ...(opts.resolution ? { resolution: opts.resolution } : {}),
@@ -1091,7 +1093,7 @@ async function batchCanvas(spec: WorkSpec, project: Project, server: McpServer, 
     // Step 3: Submit all segments concurrently via batch_generate_video (or parallel generate_video fallback)
     task.noRetry();
     update('向「' + link.canvasTitle + '」并发提交 ' + preparedItems.length + ' 段新视频窗口');
-    const canBatchVideo = tools.some(t => t.name === 'batch_generate_video');
+    const canBatchVideo = canBatchRegions(tools,preparedItems);
     const prefix = 'wb-bvid-' + batchId.slice(0, 24);
     const intents: CanvasRun[] = preparedItems.map((item, index) => ({
       id: item.runId, serverId: server.id, projectId: link.projectId, canvasId: link.canvasId,
@@ -1119,6 +1121,10 @@ async function batchCanvas(spec: WorkSpec, project: Project, server: McpServer, 
           items: preparedItems.map(p => p.payload),
         }, signal));
       } catch (err) {
+        if(err instanceof CanvasRejection){
+          saveCanvasRuns(project.id,intents.map(run=>({...run,state:'failed',error:err.message,updatedAt:Date.now()})));
+          throw err;
+        }
         if (isPermissionDeniedError(err)) {
           const msg = errorText(err);
           saveCanvasRuns(project.id, intents.map(run => ({ ...run, state: 'failed', error: msg })));
@@ -1161,6 +1167,7 @@ async function batchCanvas(spec: WorkSpec, project: Project, server: McpServer, 
         if (receipt.status === 'fulfilled' && ids.indexOf(receipt.value) === ids.lastIndexOf(receipt.value)) {
           accept(index, receipt.value);
         } else {
+          if(receipt.status==='rejected'&&receipt.reason instanceof CanvasRejection)intents[index].state='failed';
           const reason = receipt.status === 'rejected' ? errorText(receipt.reason) : '远端返回重复节点，请核对画布';
           intents[index].error = reason;
           failMessages.push(intents[index].title + '：' + reason);
@@ -1505,6 +1512,7 @@ export const productionHandlers: Record<string, Handler> = {
     if(spec.action==='identify')return scheduleIdentification(project.id,spec.route);
     episodeOf(project, spec.episode ?? '');
     if (spec.action === 'canvas' || spec.action === 'batchCanvas') {
+      if(spec.action==='batchCanvas'&&spec.videoOptions?.submit===false)throw Error('只建框请在单段中操作');
       const requested = spec.action === 'canvas' ? [spec.segment!] : spec.segments;
       if (!Array.isArray(requested) || !requested.length || requested.length > 20) throw new Error('每次请选择 1 至 20 段分镜');
       const ids = new Set(requested.map(segment => validateSegment(segment).id));

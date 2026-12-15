@@ -1,3 +1,4 @@
+import { observeTools, variants, uniqueChoices } from './mcp-catalog';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -359,7 +360,7 @@ function expandDurationRange(range: string | undefined, includeAuto: boolean): s
   return list;
 }
 
-export function parseMcpModels(raw: unknown): McpVideoModel[] {
+export function parseMcpModels(raw: unknown,tools:McpTool[]=[]): McpVideoModel[] {
   const rows = arrayFrom(raw, ['models', 'modelList']);
   const result: McpVideoModel[] = [];
   for (const row of rows) {
@@ -390,11 +391,12 @@ export function parseMcpModels(raw: unknown): McpVideoModel[] {
     if (!resolutions.length && isHappyWan) {
       resolutions = ['480p', '720p', '1080p'];
     }
-    const maxAudios = Number(constraints.audioMax ?? constraints.maxAudios) || undefined;
+    const limit=(input:unknown)=>typeof input==='number'&&input>=0?input:typeof input==='string'&&/^\d+$/.test(input)?Number(input):undefined;
+    const maxAudios = limit(constraints.audioMax ?? constraints.maxAudios);
     const supportsAudio = typeof params.generateAudio === 'object' || typeof row.supportsAudio === 'boolean'
       ? Boolean(row.supportsAudio ?? true)
-      : (/seedance|wan.*3|happywan/i.test(modelCode + ' ' + name) || Boolean(maxAudios && maxAudios > 0));
-    result.push({
+      : /seedance[-_ ]?2(?:[.-][05])?|(?:^|[ _-])wan[-_ ]?3/i.test(modelCode + ' ' + name);
+    result.push(...variants({
       modelCode,
       name,
       aspectRatios,
@@ -405,13 +407,13 @@ export function parseMcpModels(raw: unknown): McpVideoModel[] {
       defaultResolution: parseDefault(resField) ?? (resolutions.includes('720p') ? '720p' : resolutions[0]),
       defaultDuration: parseDefault(durField) ?? (durations.includes('10') && isHappyWan ? '10' : durations.find(d => d !== '-1') ?? durations[0]),
       supportsAudio,
-      maxImages: Number(constraints.imageMax ?? constraints.maxImages) || undefined,
-      maxVideos: Number(constraints.videoMax ?? constraints.maxVideos) || undefined,
+      maxImages: limit(constraints.imageMax ?? constraints.maxImages),
+      maxVideos: limit(constraints.videoMax ?? constraints.maxVideos),
       maxAudios,
-    });
+      maxSources:[limit(params.sourceCount?.max),limit(constraints.totalMax)].filter((n):n is number=>n!==undefined).sort((a,b)=>a-b)[0],
+    },row,tools));
   }
-  const priority = (code: string) => /^seedance-2\.5$/i.test(code) ? 0 : /^seedance-2\.5/i.test(code) ? 1 : /^happywan$/i.test(code) ? 2 : /^seedance/i.test(code) ? 3 : 4;
-  return result.sort((a, b) => priority(a.modelCode) - priority(b.modelCode));
+  return uniqueChoices(result);
 }
 
 export function extractNodeId(raw: unknown): { nodeId: string; mediaUrl: string } {
@@ -1609,16 +1611,19 @@ export const dramaTvHandlers: Record<string, Handler> = {
     const link = resolved.link;
     const mode = (['text', 'first_frame', 'first_last', 'reference', 'multimodal'].includes(String(modeRaw)) ? String(modeRaw) : 'multimodal') as VideoInputMode;
     if (!link || link.serverId !== server.id) return { linked: false, models: [] as McpVideoModel[] };
-    const raw = await withMcp(server, async client => {
-      const tools = await listMcp(client);
-      if (!tools.some(t => t.name === 'list_models')) return [];
-      return decodeToolResult(await callMcp(client, tools, 'list_models', {
-        projectId: link.projectId,
-        canvasId: link.canvasId,
-        sceneCode: sceneCodeForMode[mode],
-      }));
-    });
-    return { linked: true, link, models: parseMcpModels(raw) };
+    const signal=AbortSignal.timeout(20000);
+    return withMcp(server, async client => {
+      const tools = await listMcp(client,signal);
+      const summary=observeTools(server,tools);
+      if(!summary.names.includes('list_models'))throw Error('该 MCP 未提供模型目录，请检查连接或前往网页');
+      const raw=decodeToolResult(await callMcp(client, tools, 'list_models', {
+        projectId: link.projectId, canvasId: link.canvasId, sceneCode: sceneCodeForMode[mode],
+      },signal));
+      const models=parseMcpModels(raw,tools);
+      if(!models.length)throw Error('当前模式未返回可用视频模型，请切换模式或重新同步');
+      return {linked:true,link,models,summary,webUrl:project.webUrls?.[ep]||server.webUrl||
+        (server.transport!=='stdio'?new URL(server.url).origin:'')};
+    },{signal,bytes:3000000});
   },
   'dramatv:uploadAsset': async (localProjectId, episodeId, serverId, assetRelPath, forceReupload) => {
     let project = projectGet(textPayload(localProjectId));

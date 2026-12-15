@@ -2,7 +2,7 @@ import * as Popover from '@radix-ui/react-popover';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Maximize2, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
 import type { McpVideoModel, Project, VideoGenOptions, VideoInputMode } from '../shared';
-import { Choice, Combo } from './combo';
+import { modelKey,useVideoCatalog,VideoModelSelect } from './video-catalog';
 import { invoke } from './client';
 
 const defaultModels: McpVideoModel[] = [
@@ -25,14 +25,14 @@ const defaultModels: McpVideoModel[] = [
     aspectRatios: ['adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
     resolutions: ['480p', '720p', '1080p'],
     durations: ['-1', ...Array.from({ length: 44 }, (_, i) => String(i + 2))],
-    durationRange: '2-45', defaultAspectRatio: '16:9', defaultResolution: '720p', defaultDuration: '10', supportsAudio: true,
+    durationRange: '2-45', defaultAspectRatio: '16:9', defaultResolution: '720p', defaultDuration: '10', supportsAudio: false,
   },
   {
     modelCode: 'happywan-prime', name: 'HappyWan Prime',
     aspectRatios: ['adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
     resolutions: ['480p', '720p', '1080p'],
     durations: ['-1', ...Array.from({ length: 44 }, (_, i) => String(i + 2))],
-    durationRange: '2-45', defaultAspectRatio: '16:9', defaultResolution: '720p', defaultDuration: '10', supportsAudio: true,
+    durationRange: '2-45', defaultAspectRatio: '16:9', defaultResolution: '720p', defaultDuration: '10', supportsAudio: false,
   },
   {
     modelCode: 'wan3.0', name: 'Wan 3.0',
@@ -86,7 +86,7 @@ export function loadSavedVideoPrefs(project?: Project): VideoGenOptions {
   };
 }
 
-const modelCache = new Map<string, McpVideoModel[]>();
+
 
 export function VideoPresetBar({ project, episode, serverId, onProject, onChange }: {
   project?: Project;
@@ -96,7 +96,7 @@ export function VideoPresetBar({ project, episode, serverId, onProject, onChange
   onChange?: (prefs: VideoGenOptions) => void;
 }) {
   const [prefs, setPrefs] = useState<VideoGenOptions>(() => loadSavedVideoPrefs(project));
-  const [models, setModels] = useState<McpVideoModel[]>(() => modelCache.get(serverId + ':' + (prefs.inputMode ?? 'multimodal')) ?? defaultModels);
+
   const saveTimer = useRef<number>(0);
 
   // Sync when project.videoPrefs changes externally (e.g. from CanvasDialog or switching project)
@@ -107,24 +107,11 @@ export function VideoPresetBar({ project, episode, serverId, onProject, onChange
 
   useEffect(() => () => window.clearTimeout(saveTimer.current), []);
 
-  // Load real model contracts from DramaTV MCP when linked (cached per server+mode, 0 CLI quota)
-  const linkedCanvas = project?.canvasLinks?.[episode];
   const mode = prefs.inputMode ?? 'multimodal';
-  useEffect(() => {
-    if (!project || !episode || !serverId || !linkedCanvas || linkedCanvas.serverId !== serverId) return;
-    const cacheKey = serverId + ':' + mode;
-    const cached = modelCache.get(cacheKey);
-    if (cached?.length) { setModels(cached); return; }
-    let active = true;
-    void invoke<{ linked: boolean; models: McpVideoModel[] }>('dramatv:models', serverId, project.id, episode, mode)
-      .then(res => {
-        if (!active || !res.models.length) return;
-        modelCache.set(cacheKey, res.models);
-        setModels(res.models);
-      })
-      .catch(() => {});
-    return () => { active = false; };
-  }, [project?.id, episode, serverId, linkedCanvas?.canvasId, mode]);
+  const catalog=useVideoCatalog(project,episode,serverId,mode);
+  const models=catalog.data?.models??defaultModels;
+  const selected=models.find(m=>modelKey(m)===prefs.model);
+  const valid=!catalog.linked||!!(catalog.data&&selected&&!selected.unavailable);
 
   function commit(patch: Partial<VideoGenOptions>) {
     const next: VideoGenOptions = { ...prefs, ...patch, submit: true };
@@ -143,7 +130,7 @@ export function VideoPresetBar({ project, episode, serverId, onProject, onChange
   }
 
   const currentModel = useMemo(
-    () => models.find(m => m.modelCode === prefs.model) ?? models[0] ?? defaultModels[0],
+    () => models.find(m => modelKey(m) === prefs.model) ?? models[0] ?? defaultModels[0],
     [models, prefs.model],
   );
 
@@ -171,6 +158,11 @@ export function VideoPresetBar({ project, episode, serverId, onProject, onChange
   const isAutoDur = activeDur === '-1';
   const sliderVal = isAutoDur ? (numericDurations.includes(10) ? 10 : minDur) : Math.max(minDur, Math.min(maxDur, Number(activeDur) || minDur));
   const audioOn = prefs.generateAudio !== false;
+  // Send exactly the values shown when the server revises its defaults or allowed values.
+  useEffect(()=>{
+    if(valid&&selected)onChange?.({...prefs,aspectRatio:activeAspect,resolution:activeRes,duration:activeDur,
+      generateAudio:selected.supportsAudio===false?undefined:prefs.generateAudio});
+  },[valid,selected,prefs,activeAspect,activeRes,activeDur]);
 
   const aspectSummary = activeAspect === 'adaptive' ? 'Auto' : activeAspect;
   const durSummary = isAutoDur ? '自适应' : activeDur + 's';
@@ -178,10 +170,11 @@ export function VideoPresetBar({ project, episode, serverId, onProject, onChange
   const fixedAspects = aspectList.filter(r => r !== 'adaptive');
 
   function pickModel(code: string) {
-    const nextModel = models.find(m => m.modelCode === code);
+    const nextModel = models.find(m => modelKey(m) === code);
     if (!nextModel) { commit({ model: code }); return; }
     commit({
       model: code,
+      generateAudio:nextModel.supportsAudio===false?undefined:prefs.generateAudio,
       aspectRatio: prefs.aspectRatio && nextModel.aspectRatios.includes(prefs.aspectRatio) ? prefs.aspectRatio : (nextModel.defaultAspectRatio ?? nextModel.aspectRatios[0]),
       resolution: prefs.resolution && nextModel.resolutions.includes(prefs.resolution) ? prefs.resolution : (nextModel.defaultResolution ?? nextModel.resolutions[0]),
       duration: prefs.duration && nextModel.durations.includes(prefs.duration) ? prefs.duration : (nextModel.defaultDuration ?? nextModel.durations[0]),
@@ -189,12 +182,10 @@ export function VideoPresetBar({ project, episode, serverId, onProject, onChange
   }
 
   return <div className="preset-bar">
-    <Combo className="preset-model-combo" aria-label="生视频模型" value={currentModel.modelCode} onValueChange={pickModel} triggerText={currentModel.name}>
-      {models.map(m => <Choice key={m.modelCode} value={m.modelCode}>{m.name}{m.durationRange ? ' (' + m.durationRange + 's)' : ''}</Choice>)}
-    </Combo>
+    <VideoModelSelect catalog={catalog} models={models} value={prefs.model??''} onChange={pickModel}/>
     <Popover.Root>
       <Popover.Trigger asChild>
-        <button type="button" className="preset-trigger" title="调整比例、画质、时长与音频预设（自动永久记住，下次直接复用）">
+        <button type="button" className="preset-trigger" disabled={!valid} title="调整比例、画质、时长与音频预设（自动永久记住，下次直接复用）">
           <SlidersHorizontal size={13}/>
           <span>{aspectSummary} · {activeRes} · {durSummary}</span>
           {currentModel.supportsAudio !== false && (audioOn ? <Volume2 size={13}/> : <VolumeX size={13}/>)}
