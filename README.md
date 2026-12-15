@@ -1,8 +1,39 @@
+# AI 视频工作台 v2.3.8
+
+本次提供源码与 Windows x64 热更新文件。适用已安装的 v2.3.7，不包含新安装程序。首次安装可使用 [v2.3.7 稳定版](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/tag/v2.3.7)。
+
+## 连接与预览
+
+1. 进入 **设置中心 → MCP 服务器**。已经绑定 DramaTV 的用户请优先从现有服务点击「浏览器授权」或「接入新地址 · 直连授权」。新接入可粘贴平台指令或 `https://www.dramaly.com/canvas-agent/mcp`。检查地址后确认，浏览器内由本人同意。只读检测不会发起生成。更换域名需要重新授权，旧域名的令牌不会转发。
+2. 启动及打开 MCP 设置时检查可用性。服务端拒绝访问时会提示重新连接。代理不可达时可以单独选择直连。媒体流和下载沿用该服务的网络选项。
+3. 右栏「网站片段」点刷新可重开会话、读取本集片段。尚未关联时可重新定位或打开关联面板。选片才加载视频。历史浏览和智能体工具调用均限制为只读。提交视频需要本人在独立确认框再次确认，默认取消。
+4. 在「本地」点击文件夹，指定本集视频目录。可让工作台学习集数位置，也可仅覆盖本集。比如指定 EP06/素材，EP07 将优先检查 EP07/素材。系统按本地文件名和目录识别视频。仅主动点击辅助识别且存在多个候选时，才让所选引擎比较目录名称与数量。
+
+## 界面与网络
+
+- [三组日间与黑夜配色](https://github.com/aluoaction-ai/AI-Video-Workbench/blob/main/docs/appearance.md)，60 或 120 FPS 为界面动效采样目标，实际帧率受设备与系统设置限制。
+- 在「环境与网络」可为 Codex、Antigravity、CLI 更新分别填写本机 HTTP 代理端口。留空跟随工作台。可按需下载 [IP 出口稳定器](https://github.com/aluoaction-ai/app-exit-router/releases/latest)，无须预装。点击右下角查看两条线路。通用探测 IP 与目标服务的真实出口可能不同。
+- 更新独立版 CLI 后重新读取模型目录，保留手动输入。模型列表读取不发送推理请求。
+
+## 已安装用户手动热更
+
+先退出工作台及托盘进程。下载本版本的 app.asar、icon.ico 和 SHA256SUMS.txt，校验一致后备份原 resources/app.asar 与 icon.ico。仅替换安装目录中这两个文件，不改动 data。桌面快捷方式的图标可指向安装目录下的 icon.ico。需要回退时，退出后恢复旧文件。不要把本机配置、项目、密钥或授权数据提交到 GitHub。
+
+## 开发与验证
+
+在 Windows x64 上使用 Node.js 22+，依次执行 `npm ci`、`npm run check` 和 `npm run build`。本地协议用例可运行 `node scripts/verify-connection.mjs`。界面验证使用 `node scripts/smoke.mjs dev --connect-238`，仅使用隔离目录和本机模拟服务。
+
+---
+
+## v2.3.7 安装版使用说明存档
+
+以下描述适用于原版，更新后的行为以上述章节为准。
+
 # AI 视频工作台（AI Video Workbench）使用说明书
 
-> **版本**：v2.3.7（Windows x64 便携/安装版）  
-> **定位**：面向 AI 短剧生产的本地桌面一体化工作台——打通 **本地工程与资产管理 → 智能体出词（多 CLI / 四协议 14 家主流 API / Gemini 网页）→ DramaTV MCP 画布直连生视频 → 零额度实时审片与批量下载** 的全流程。  
-> **开源地址与在线更新**：[`aluoaction-ai/AI-Video-Workbench`](https://github.com/aluoaction-ai/AI-Video-Workbench)（已内置到「设置中心 → 软件更新」，启动自动静默检测并支持一键下载安装）。  
+> **版本**：v2.3.7（Windows x64 便携/安装版）
+> **定位**：面向 AI 短剧生产的本地桌面一体化工作台——打通 **本地工程与资产管理 → 智能体出词（多 CLI / 四协议 14 家主流 API / Gemini 网页）→ DramaTV MCP 画布直连生视频 → 零额度实时审片与批量下载** 的全流程。
+> **开源地址与在线更新**：[`aluoaction-ai/AI-Video-Workbench`](https://github.com/aluoaction-ai/AI-Video-Workbench)（已内置到「设置中心 → 软件更新」，启动自动静默检测并支持一键下载安装）。
 > **开发者联系邮箱**：`aluo0625@qq.com`（使用反馈、Bug 报告或合作交流欢迎来信）。
 
 ---

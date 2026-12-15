@@ -1,7 +1,9 @@
 # AI Video Workbench — Agent Architecture & Maintenance Guide (`AGENT-GUIDE`)
 
-> **Target Audience**: AI Coding Agents (Antigravity, Claude Code, Codex, GPT Audit Agents) and Automated Workflows inspecting, maintaining, or extending this repository.  
-> **Version**: `2.3.7` | **Platform**: Windows x64 (`Electron 45` + `React 19` + `TypeScript` + `Vite 8`) | **Release & Update Repo**: `aluoaction-ai/AI-Video-Workbench` | **Maintainer Contact**: `aluo0625@qq.com`
+See [v2.3.8 changes](docs/v2.3.8.md). Keep video submissions behind explicit user confirmation. Remote history and agent tooling must stay read-only. Verify using scripts/verify-connection.mjs and scripts/smoke.mjs with --connect-238.
+
+> **Target Audience**: AI Coding Agents (Antigravity, Claude Code, Codex, GPT Audit Agents) and Automated Workflows inspecting, maintaining, or extending this repository.
+> **Version**: `2.3.8` | **Platform**: Windows x64 (`Electron 45` + `React 19` + `TypeScript` + `Vite 8`) | **Release & Update Repo**: `aluoaction-ai/AI-Video-Workbench` | **Maintainer Contact**: `aluo0625@qq.com`
 
 ---
 
@@ -151,7 +153,7 @@ node scripts/defensive-regression.mjs
 
 # 3. Build clean Windows NSIS x64 installer + latest.yml (zero user data bundled)
 node scripts/package.mjs
-# Output: d:\AI_Video_Workbench\workspace\release\AI-Video-Workbench-Setup-2.3.7-x64.exe
+# Output: d:\AI_Video_Workbench\workspace\release\AI-Video-Workbench-Setup-2.3.8-x64.exe
 #         d:\AI_Video_Workbench\workspace\release\latest.yml
 ```
 
