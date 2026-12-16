@@ -94,8 +94,8 @@ export function VideoModelSelect({catalog,models,value,onChange}:{
   const when=data&&new Date(data.summary.checkedAt).toLocaleTimeString('zh-CN');
   const normalize=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
   const webRegion=(m:McpVideoModel)=>web.page?.model&&normalize(web.page.model)===normalize(m.name)?web.page.region:undefined;
-  const single=(m:McpVideoModel)=>!!data&&!m.region&&/^(?:seedance-2\.5(?:-flash)?|seedance-2\.0-fast)$/i.test(m.modelCode)&&
-    !models.some(v=>v.region&&v.modelCode.split('@')[0]===m.modelCode);
+  const single=(m:McpVideoModel)=>!!data&&!m.region&&/^(?:seedance-2\.5(?:-flash)?|seedance-2\.0-fast(?:-official)?)$/i.test(m.modelCode)&&
+    !models.some(v=>v.region&&!v.choiceId?.startsWith('@web:')&&v.modelCode.split('@')[0]===m.modelCode);
   const label=(m:McpVideoModel)=>m.name+(single(m)?' · MCP 默认'+(webRegion(m)?' / 网页'+webRegion(m):''):m.region&&!m.name.includes(m.region)?' · '+m.region:'');
   const details=error|| (data?'同步于 '+when+' · '+data.summary.names.length+' 个工具 · '+models.length+' 个模型选项':'同步 MCP 视频模型');
   return <div className="video-model-source">
@@ -105,17 +105,9 @@ export function VideoModelSelect({catalog,models,value,onChange}:{
       {models.flatMap(m=>{
         const region=single(m)?'MCP 默认':m.region;
         const option=<Choice key={modelKey(m)} value={modelKey(m)} disabled={!!m.unavailable}>
-          <span className="model-route">{m.name}{region&&<b>{region}</b>}<small>{m.unavailable?'不可用':m.durationRange?m.durationRange+'s':''}</small></span>
+          <span className="model-route">{m.name}{region&&<b>{region}</b>}<small>{m.unavailable?'不可用':m.choiceId?.startsWith('@web:')?'网页建框':m.durationRange?m.durationRange+'s':''}</small></span>
         </Choice>;
-        if(!single(m))return [option];
-        const observed=web.page?.routes.filter(v=>normalize(v.name)===normalize(m.name)).map(v=>v.region)??[];
-        const regions=new Set(['海外','国内',...observed]);
-        return [option,...Array.from(regions,region=>
-          <Choice key={'web:'+m.modelCode+region} value={'web:'+m.modelCode+region} disabled>
-            <span className="model-route" data-web-active={webRegion(m)===region}>{m.name}<b>{region}</b>
-              <small>{webRegion(m)===region?'网页当前':observed.includes(region)?'网页可选':'网页选择'}</small>
-            </span>
-          </Choice>)];
+        return [option];
       })}
     </Combo>
     {linked&&<button type="button" className="icon-button" disabled={busy} onClick={()=>{void sync();void web.sync();}} title={details} aria-label="同步模型与 MCP 工具"><RefreshCw size={13} className={busy?'animate-spin':''}/></button>}

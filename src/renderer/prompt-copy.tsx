@@ -30,8 +30,8 @@ export function CopyEditor({segment,assets,mode,config,scan,copy,apply}:{
   }
   function close(){request.current++;edit(undefined);wait(false);}
   return <>
-    <div className="video-copy-line" data-excess={excess>0||!!warning}>
-      <span>{warning|| (copy?'已用副本':'发送')} {outgoing.length.toLocaleString('en-US')} / 10,000 字{excess>0?' · 超出 '+excess+' 字':''}</span>
+    <div className="video-copy-line" data-excess={!!warning}>
+      <span>{warning|| (copy?'已用副本':'发送')} {outgoing.length.toLocaleString('en-US')} 字{excess>0?' · 长稿走网页建框':''}</span>
       <button className="text-button" onClick={()=>edit(outgoing)}><Scissors size={12}/>{excess>0?'精简副本':'编辑副本'}</button>
       {copy&&<button className="text-button" onClick={()=>apply()}>恢复原稿</button>}
     </div>
@@ -43,14 +43,14 @@ export function CopyEditor({segment,assets,mode,config,scan,copy,apply}:{
           {routes.length>0&&<><Combo value={engine} onValueChange={choose} aria-label="精简引擎">{routes.map(r=><Choice key={r.id} value={r.id}>{r.name}</Choice>)}</Combo>
           <button disabled={loading||!draft.trim()||!!warning} onClick={()=>void shorten()}>{loading?'正在精简…':'AI 精简一次'}</button></>}
         </div>
-        <textarea className="prompt-text copy-editor" aria-label="发送副本" disabled={loading} value={draft} onChange={e=>edit(e.target.value)} maxLength={40000}/>
-        <div className="video-copy-line" data-excess={excess>0||!!warning}>
-          <span>{warning||('含素材编号 '+outgoing.length+' 字'+(excess>0?' · 还需精简 '+excess+' 字':''))}</span>
+        <textarea className="prompt-text copy-editor" aria-label="发送副本" disabled={loading} value={draft} onChange={e=>edit(e.target.value)} maxLength={30000}/>
+        <div className="video-copy-line" data-excess={!!warning}>
+          <span>{warning||('含素材编号 '+outgoing.length+' 字'+(excess>0?' · 仅支持网页建框':''))}</span>
           <button className="text-button" onClick={()=>void navigator.clipboard.writeText(outgoing).then(()=>toast.success('已复制')).catch(()=>toast.error('剪贴板不可用'))}><Copy size={13}/>复制</button>
         </div>
         <small>本地合并不花额度。AI 精简只向所选引擎发送文字，不传文件，不操作画布。</small>
         <div className="actions end"><button onClick={close}>取消</button>
-          <button className="primary" disabled={loading||excess>0||!!warning||!draft.trim()} onClick={()=>{apply(outgoing);edit(undefined);}}>使用此副本</button></div>
+          <button className="primary" disabled={loading||!!warning||!draft.trim()||outgoing.length>30000} onClick={()=>{apply(outgoing);edit(undefined);}}>使用此副本</button></div>
       </div>
     </Modal>}
   </>;

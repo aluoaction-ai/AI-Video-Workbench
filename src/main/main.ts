@@ -1,4 +1,5 @@
 import './portable';
+import {guardRoute} from '../web-draft';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, session, shell, Tray } from 'electron';
 import { apiPresetById } from '../api-presets';
 import { randomUUID } from 'node:crypto';
@@ -247,6 +248,7 @@ else {
         const window=BrowserWindow.fromWebContents(event.sender);
         if(!window || !window.isVisible() || window.isMinimized())throw Error('请返回工作台确认生成');
         const spec=values[0];
+        guardRoute(spec.action,spec.videoOptions);
         if(spec.videoOptions?.submit!==false&&getConfig().confirmVideo){
           if(pendingVideo)throw Error('请先完成当前视频确认');
           const requestId=randomUUID(), owner=event.sender;

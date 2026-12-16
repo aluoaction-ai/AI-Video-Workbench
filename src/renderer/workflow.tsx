@@ -206,7 +206,9 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
   const [duration, setDuration] = useState(() => savedPrefs.duration ?? '');
   const [negativePrompt, setNegativePrompt] = useState(() => savedPrefs.negativePrompt ?? '');
   const [generateAudio, setGenerateAudio] = useState(() => savedPrefs.generateAudio ?? true);
-  const [submitNow, setSubmitNow] = useState(() => savedPrefs.submit ?? true);
+  const webOnly=modelCode.startsWith('@web:')||prompt.length>10000;
+  const [immediate, setSubmitNow] = useState(() => savedPrefs.submit ?? true);
+  const submitNow=!webOnly&&immediate;
   const loadingModels=catalog.busy;
   const saveTimer = useRef<number>(0);
 
@@ -509,7 +511,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
         </>}
       </div>}
 
-      <Field label={'视频提示词 · '+prompt.length.toLocaleString('en-US')+' 字'} hint={mcpStatus?.native?'含素材标签上限 10,000 字。超出时可回到镜头使用「精简副本」。':undefined}><textarea rows={5} className="prompt-text" maxLength={30000} value={prompt} onChange={e => setPrompt(e.target.value)}/></Field>
+      <Field label={'视频提示词 · '+prompt.length.toLocaleString('en-US')+' 字'} hint={mcpStatus?.native?'含素材标签超过 10,000 字时，请选建框连线，保持本集画布打开。':undefined}><textarea rows={5} className="prompt-text" maxLength={30000} value={prompt} onChange={e => setPrompt(e.target.value)}/></Field>
 
       {mcpStatus?.native && isLinked && <div className="settings-card stack">
         <div className="section-heading">
@@ -536,7 +538,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
         <Field label="负向提示词（可选，自动记住）"><input value={negativePrompt} placeholder="扭曲五官、畸形肢体、画面闪烁、水印等" onChange={e => updatePref({ negativePrompt: e.target.value })}/></Field>
         <div className="actions wrap">
           {currentModel?.supportsAudio && <label className="check"><input type="checkbox" checked={generateAudio} onChange={e => updatePref({ generateAudio: e.target.checked })}/>生成伴音 / 音轨</label>}
-          <label className="check"><input type="checkbox" checked={submitNow} onChange={e => updatePref({ submit: e.target.checked })}/>立即提交生成（取消勾选则仅在画布建节点不扣费）</label>
+          <label className="check"><input type="checkbox" disabled={webOnly} checked={submitNow} onChange={e => updatePref({ submit: e.target.checked })}/>{webOnly?'仅建框，自动同步至本集网页':'立即提交生成（取消勾选则仅在画布建节点不扣费）'}</label>
         </div>
       </div>}
 

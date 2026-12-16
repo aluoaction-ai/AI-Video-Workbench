@@ -5,7 +5,7 @@ import type {DramaPage} from '../shared';
 
 // Read only the foreground tab of an open DramaTV browser window via Windows accessibility.
 // No clipboard, browser profile, script injection, network calls or input events.
-const inspect=String.raw`
+const locate=String.raw`
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
@@ -29,6 +29,11 @@ foreach($win in $ae::RootElement.FindAll([System.Windows.Automation.TreeScope]::
   if($url -notmatch '^https://(www\.)?dramaly\.(cn|com)/canvas/create\?'){continue}
   if(([regex]::Matches($url,'[?&]projectId=')).Count -ne 1 -or ([regex]::Matches($url,'[?&]canvasId=')).Count -ne 1){continue}
   if($url -notmatch ('[?&]projectId='+$env:WB_PROJECT+'(&|$)') -or $url -notmatch ('[?&]canvasId='+$env:WB_CANVAS+'(&|$)')){$other=$true;continue}
+  $pages+=@{url=$url;doc=$doc}
+ }catch{continue}
+}
+`;
+const collect=String.raw`
   $cache=[System.Windows.Automation.CacheRequest]::new()
   $cache.Add($ae::NameProperty)
   $cache.Add($ae::ControlTypeProperty)
@@ -52,8 +57,15 @@ foreach($win in $ae::RootElement.FindAll([System.Windows.Automation.TreeScope]::
     elseif($button -and $name -eq '生成'){$rows+='G'+$index}
     elseif($button -and $name -match '^(HappyWan|Seedance|Kling|Wan\d|MiniMax)[a-zA-Z0-9 ._-]{0,40}$'){$rows+='A'+$index+'|'+$name}
   }
-  if($url -eq (CurrentUrl $doc)){$pages+=@{url=$url.Split('?')[0];rows=$rows}}
- }catch{continue}
+`;
+const inspect=locate+String.raw`
+$found=$pages
+$pages=@()
+foreach($entry in $found){
+  $doc=$entry.doc
+  $url=$entry.url
+  ${collect}
+  if($url -eq (CurrentUrl $doc)){$pages+=@{rows=$rows}}
 }
 @{other=$other;pages=$pages}|ConvertTo-Json -Compress -Depth 4
 `;
@@ -104,4 +116,137 @@ export async function readDramaPage(projectId:number,canvasId:number):Promise<Dr
     },()=>{throw Error('读取网页超时或系统辅助功能不可用，请稍后重试。')});
   flight=job;
   try{return await job;}finally{flight=undefined;}
+}
+
+// This companion operates only on explicitly prepared drafts. No global keys, click coordinates,
+// clipboard, browser debugging or invocation of a generation control. Prompt data travels via stdin.
+const configure=locate+String.raw`
+[Console]::InputEncoding=[Text.UTF8Encoding]::new($false)
+$r=[Console]::In.ReadToEnd()|ConvertFrom-Json
+function StopWith($message){@{error=$message}|ConvertTo-Json -Compress;exit 0}
+if($pages.Count -ne 1){StopWith '请在 Chrome 或 Edge 只打开一个本集画布标签页'}
+$doc=$pages[0].doc
+$url=$pages[0].url
+function Guard {if($url -cne (CurrentUrl $doc)){StopWith '画布已切换，停止同步'}}
+function Buttons { $doc.FindAll($sub,(ByType $ct::Button)) }
+function InvokeExact($el){
+  Guard
+  $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+function Clean([string]$s){return ($s -replace '\s|\u200b|\uFFFC','')}
+function Field {
+  Guard
+  $match=@()
+  foreach($edit in $doc.FindAll($sub,(ByType $ct::Edit))){
+    $v=Clean (CurrentUrl $edit)
+    if(($v.StartsWith($r.marker) -and (!$r.write -or $v.Contains('正在同步原稿，请勿提交。'))) -or ($r.done -and $v.Length -gt 0 -and $v -ceq (Clean $r.body))){$match+=$edit}
+  }
+  if($match.Count -eq 1){return $match[0]}
+}
+function RequireField {if(!(Field)){StopWith '无法确认选中的草稿标识，未继续操作'}}
+function Jump {
+  $cond=[System.Windows.Automation.OrCondition]::new([System.Windows.Automation.Condition[]]@(
+    [System.Windows.Automation.PropertyCondition]::new($ae::HelpTextProperty,$r.title),
+    [System.Windows.Automation.PropertyCondition]::new($ae::HelpTextProperty,('跳转到：'+$r.title)),
+    [System.Windows.Automation.PropertyCondition]::new($ae::NameProperty,$r.title)))
+  $nodes=@{}
+  foreach($el in $doc.FindAll($sub,$cond)){
+    $a=$el
+    if($el.Current.ControlType -eq $ct::Text){$a=[System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($el)}
+    if($a.Current.ControlType -ne $ct::Group){continue}
+    $h=$a.Current.HelpText
+    if($h -and $h -cne $r.title -and $h -cne ('跳转到：'+$r.title)){continue}
+    if($a.Current.IsOffscreen -and !$h){continue}
+    if($a.GetCurrentPropertyValue($ae::IsInvokePatternAvailableProperty)){
+      $nodes[($a.GetRuntimeId() -join '-') ]=$a
+    }
+  }
+  $jump=@($nodes.Values|Where-Object {$_.Current.HelpText -ceq ('跳转到：'+$r.title)})
+  if($jump.Count -eq 1){InvokeExact $jump[0];return $true}
+  if($nodes.Count -eq 1){InvokeExact @($nodes.Values)[0];return $true}
+  return $false
+}
+try{
+ if($r.done -or !(Field)){
+   $jumped=Jump
+   if(!$jumped){
+     $menu=@(Buttons|Where-Object {$_.Current.Name -match '^\d+\s*连线数量\s*\d+\s*节点数量$'})
+     if($menu.Count -eq 1 -and !($doc.FindAll($sub,(ByType $ct::Edit))|Where-Object {$_.Current.Name -like '搜索名称或文本内容*'})){InvokeExact $menu[0]}
+     for($i=0;$i -lt 8;$i++){Start-Sleep -Milliseconds 450;if(Jump){$jumped=$true;break}}
+   }
+   if(!$jumped){StopWith '尚未在网页找到新草稿，请刷新画布后继续同步'}
+   for($i=0;$i -lt 8;$i++){Start-Sleep -Milliseconds 250;if(Field){break}}
+ }
+ RequireField
+ $pattern='^'+[regex]::Escape($r.label)+'\s*(国内|海外)$'
+ function Trigger {
+   $found=@(Buttons|Where-Object {$_.Current.Name -match $pattern -and $_.GetCurrentPropertyValue($ae::IsExpandCollapsePatternAvailableProperty)})
+   if($found.Count -eq 1){return $found[0]}
+ }
+ if($r.region){
+   $t=Trigger
+   if(!$t){StopWith '未找到草稿对应的地区模型选择器'}
+   $want=(Clean $r.label)+$r.region
+   if((Clean $t.Current.Name) -ne $want){
+     if($r.done){StopWith '已填入正文，未重新切换模型，请核对网页'}
+     RequireField
+     $exp=$t.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+     if($exp.Current.ExpandCollapseState -ne 'Expanded'){$exp.Expand()}
+     Start-Sleep -Milliseconds 450
+     $pick=@(Buttons|Where-Object {(Clean $_.Current.Name) -eq $want -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen})
+     if($pick.Count -ne 1){StopWith '网页没有唯一可用的目标线路，未改用默认线路'}
+     RequireField
+     if((Clean $pick[0].Current.Name) -ne $want){StopWith '菜单变化，请重试'}
+     InvokeExact $pick[0]
+     Start-Sleep -Milliseconds 950
+   }
+   if((Clean (Trigger).Current.Name) -ne $want){StopWith '网页尚未确认模型线路'}
+ }
+ RequireField
+ if($r.write){
+   $field=Field
+   if(!(Clean (CurrentUrl $field)).StartsWith($r.marker)){StopWith '草稿已变更'}
+   $vp=$field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+   if($vp.Current.IsReadOnly){StopWith '网页未开放编辑'}
+   $field.SetFocus()
+   RequireField
+   $vp.SetValue([string]$r.body)
+   Start-Sleep -Milliseconds 400
+   if((Clean (CurrentUrl $field)) -cne (Clean $r.body)){StopWith '网页编辑器未完整接收长稿，请核对原节点'}
+   $r.done=$true
+   $trigger=Trigger
+   if(!$trigger){$trigger=Buttons|Where-Object {(Clean $_.Current.Name) -eq (Clean $r.label)}|Select-Object -First 1}
+   Guard
+   if($trigger){$trigger.SetFocus()}
+ }
+ $prior=''
+ for($i=0;$i -lt 5;$i++){
+   Start-Sleep -Milliseconds 680
+   RequireField
+   ${collect}
+   $sig=$rows -join '|'
+   if($prior -ceq $sig -and $sig -match 'G\d+'){break}
+   $prior=$sig
+ }
+ RequireField
+ if($i -ge 5){StopWith '页面数据仍在变化，稍后继续同步'}
+ @{rows=$rows}|ConvertTo-Json -Compress
+}catch{StopWith '网页控件未就绪或不支持编辑，请刷新本集网页后继续同步'}
+`;
+
+export async function editWebDraft(run:import('../shared').CanvasRun,done:boolean,signal:AbortSignal){
+  const {webDraft:d,projectId,canvasId,title}=run;
+  if(!d||!Number.isSafeInteger(projectId)||!Number.isSafeInteger(canvasId)||!/^WB-[a-f0-9]{16}$/.test(d.marker)||
+    !title.startsWith(d.marker+' ')||!d.body.trim()||!/^[\w .-]{2,55}$/.test(d.label)||
+    (d.region&&!/^(国内|海外)$/.test(d.region)))throw Error('网页草稿标识无效');
+  const exe=path.join(process.env.SystemRoot!,'System32','WindowsPowerShell','v1.0','powershell.exe');
+  const cmd=Buffer.from(configure,'utf16le').toString('base64');
+  if(cmd.length>31000)throw Error('网页同步脚本过长');
+  const p=promisify(execFile)(exe,['-NoProfile','-NonInteractive','-EncodedCommand',cmd],
+    {windowsHide:true,timeout:26000,maxBuffer:64000,signal,env:{...process.env,WB_PROJECT:String(projectId),WB_CANVAS:String(canvasId)}});
+  p.child.stdin?.on('error',()=>{}).end(JSON.stringify({marker:d.marker,title,label:d.label,region:d.region,done,write:!done&&d.body.length>10000,body:d.body}));
+  const {stdout}=await p.catch(()=>{signal.throwIfAborted();throw Error('网页同步超时，请保持本集画布可见后重试');});
+  const result=JSON.parse(stdout.trim());
+  if(result.error)throw Error(result.error);
+  return parsePage(result.rows);
 }

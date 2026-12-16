@@ -14,6 +14,7 @@ function send(channel:string,...values:unknown[]){
   const spec=values[0] as {action?:string;videoOptions?:{submit?:boolean}};
   const kind=channel==='jobs:add'&&['canvas','batchCanvas'].includes(spec?.action??'')
     ?spec?.videoOptions?.submit===false?'draft':'submit'
+    :channel==='canvas:resumeWeb'?'resume'
     :channel==='video:answer'&&values[1]===true?'approve':'';
   if(kind){
     const hit=gesture;

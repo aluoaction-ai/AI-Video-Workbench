@@ -252,8 +252,10 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
   const [sentCopy,setSentCopy]=useState<{key:string;text:string}>();
   const [inputMode,setMode]=useState(loadSavedVideoPrefs(projectObj).inputMode);
   useEffect(()=>{setSentCopy(undefined);},[projectObj?.id,episode,selection,inputMode]);
+  const [resuming,resume]=useState(false);
+  const [webChoice,setWebChoice]=useState(loadSavedVideoPrefs(projectObj).model?.startsWith('@web:')??false);
   const livePresetRef = useRef<VideoGenOptions>(loadSavedVideoPrefs(projectObj));
-  useEffect(() => { livePresetRef.current = loadSavedVideoPrefs(projectObj);setMode(livePresetRef.current.inputMode); }, [projectObj?.id, JSON.stringify(projectObj?.videoPrefs ?? {})]);
+  useEffect(() => { livePresetRef.current = loadSavedVideoPrefs(projectObj);setMode(livePresetRef.current.inputMode);setWebChoice(!!livePresetRef.current.model?.startsWith('@web:')); }, [projectObj?.id, JSON.stringify(projectObj?.videoPrefs ?? {})]);
   useEffect(() => { setBatchIds([]); setBatchMode(false); }, [projectObj?.id, episode]);
   useEffect(() => {
     if (!selection) return;
@@ -283,7 +285,7 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
         <div className="actions">
           <button type="button" className="text-button" onClick={() => setBatchIds(readySegments.slice(0, 20).map(s => s.id))}>全选有词分段</button>
           <button type="button" className="text-button" onClick={() => setBatchIds([])}>清空</button>
-          <button type="button" data-video-action="submit" className="primary" disabled={!pickedBatch.length} onClick={event => {
+          <button type="button" data-video-action="submit" className="primary" disabled={!pickedBatch.length||webChoice} onClick={event => {
             if(!event.isTrusted)return;
             const invalid = pickedBatch.find(s => !s.prompt.trim());
             if (invalid) { notify(segmentLabel(invalid) + ' 尚未填写提示词', true); return; }
@@ -330,6 +332,12 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
         const active = record.id === selection;
         const copyKey=active?JSON.stringify([projectObj?.id,episode,record.id,segment.prompt,segment.assets,inputMode]):'';
         const copy=sentCopy?.key===copyKey?sentCopy.text:undefined;
+        const link=episode?projectObj?.canvasLinks?.[episode]:undefined;
+        const last=active&&link&&link.serverId===activeCanvasRoute?Object.values(projectObj?.canvasRuns??{})
+          .filter(x=>x.segmentId===record.id&&x.episode===episode&&x.serverId===activeCanvasRoute&&x.projectId===link.projectId&&x.canvasId===link.canvasId)
+          .sort((a,b)=>b.createdAt-a.createdAt)[0]:undefined;
+        const page=last?.webPrice;
+        const webOnly=webChoice||(copy??segment.prompt).length>10000;
         const outgoing=copy?{...segment,prompt:copy}:segment;
         const first = index === 0 || segments[index - 1].shot !== record.shot;
         const activeJobs = jobs.filter(job => job.spec.segment?.id === record.id && (job.state === 'running' || job.state === 'queued'));
@@ -361,9 +369,21 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
               <small>{segment.assets.length} 项已选资产{episode && projectObj?.canvasLinks?.[episode] ? ' · 目标画布：' + projectObj.canvasLinks[episode].canvasTitle : ''}</small>
               {canvasJob && <div className="feedback" role="status"><LoaderCircle size={13}/> {canvasJob.detail}</div>}
               <CopyEditor segment={segment} assets={assets??[]} mode={inputMode??'multimodal'} config={config} scan={scan} copy={copy} apply={text=>setSentCopy(text?{key:copyKey,text}:undefined)}/>
-              <VideoPresetBar project={projectObj} episode={episode ?? ''} serverId={activeCanvasRoute} onProject={onProject} onChange={next => { livePresetRef.current = next; setMode(next.inputMode); }}/>
+              <VideoPresetBar project={projectObj} episode={episode ?? ''} serverId={activeCanvasRoute} onProject={onProject} onChange={next => { livePresetRef.current = next; setMode(next.inputMode);setWebChoice(!!next.model?.startsWith('@web:')); }}/>
+              {webOnly&&<small>在 Chrome 或 Edge 打开本集画布，建框后自动同步。生成由你在网页确认。</small>}
+              {page?.quote&&<div className="feedback" role="status"><b>本段草稿预计 {page.quote.min}{page.quote.max!==page.quote.min?' – '+page.quote.max:''} 积分</b> · {page.model} {page.region} · {page.settings} · {new Date(page.time).toLocaleTimeString()}</div>}
+              {last?.webDraft&&!canvasJob&&<div className="video-copy-line" role="status">
+                <small>{last.error||'上次草稿待同步'}</small>
+                <button type="button" onClick={()=>void navigator.clipboard.writeText(last.webDraft!.body).then(()=>notify('已复制含素材标签的原稿')).catch(()=>notify('无法写入剪贴板',true))}>复制原稿</button>
+                <button type="button" data-video-action="resume" disabled={resuming} onClick={async event=>{
+                  if(!event.isTrusted||!projectObj||resuming)return;
+                  resume(true);
+                  try{await invoke('canvas:resumeWeb',projectObj.id,last.id);notify('已同步原草稿与积分');}
+                  catch(e){notify(message(e),true);}finally{resume(false);}
+                }}>{resuming?'正在同步…':'继续同步原稿'}</button>
+              </div>}
               <div className="segment-compact-actions">
-                <button className="primary" data-video-action="submit" type="button" title="按当前生视频预设，在网页画布新开视频窗口并同步生成（不会篡改之前窗口）"
+                <button className="primary" data-video-action="submit" type="button" disabled={webOnly||!!canvasJob||resuming} title={webOnly?'此线路只建框，由你在网页确认生成':'按当前预设新开窗口并同步生成'}
                   onClick={event => {
                     if(!event.isTrusted)return;
                     const snapshot = { ...livePresetRef.current,submit:true };
@@ -372,7 +392,7 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
                   }}>
                   <Play size={14}/>确认生成视频
                 </button>
-                <button type="button" data-video-action="draft" title="按当前提示词、模型参数和已选素材创建视频草稿并连线，不提交生成"
+                <button type="button" data-video-action="draft" disabled={!!canvasJob||resuming} title="按当前提示词、模型参数和已选素材创建视频草稿并连线，不提交生成"
                   onClick={event=>{
                     if(!event.isTrusted)return;
                     if(!onQuickGenerate||!episode||projectObj?.canvasLinks?.[episode]?.serverId!==activeCanvasRoute){

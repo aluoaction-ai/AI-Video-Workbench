@@ -1,3 +1,4 @@
+import {webChoices} from '../web-draft';
 import {readDramaPage} from './drama-web';
 import { observeTools, variants, uniqueChoices } from './mcp-catalog';
 import fs from 'node:fs';
@@ -1648,7 +1649,8 @@ export const dramaTvHandlers: Record<string, Handler> = {
       },signal));
       const models=parseMcpModels(raw,tools);
       if(!models.length)throw Error('当前模式未返回可用视频模型，请切换模式或重新同步');
-      return {linked:true,link,models,summary,webUrl:project.webUrls?.[ep]||server.webUrl||
+      const official=/^https:\/\/(?:www\.)?dramaly\.(com|cn)\//i.test(server.url);
+      return {linked:true,link,models:official?webChoices(models):models,summary,webUrl:project.webUrls?.[ep]||server.webUrl||
         (server.transport!=='stdio'?new URL(server.url).origin:'')};
     },{signal,bytes:3000000});
   },

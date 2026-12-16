@@ -1252,7 +1252,7 @@ try {
     await evaluate("document.querySelector('.video-copy-line button').click();true");
     await waitFor(()=>evaluate("!!document.querySelector('.copy-editor')"),3000);
     await evaluate("(()=>{const e=document.querySelector('.copy-editor');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'长'.repeat(10001));e.dispatchEvent(new Event('input',{bubbles:true}));})()");
-    await waitFor(()=>evaluate("document.querySelector('.copy-editor')?.closest('.dialog-body')?.querySelector('.primary')?.disabled===true"),3000);
+    await waitFor(()=>evaluate("document.querySelector('.copy-editor')?.closest('.dialog-body')?.querySelector('.primary')?.disabled===false && document.querySelector('.copy-editor')?.closest('.dialog-body').textContent.includes('网页建框')"),3000);
     await evaluate("[...document.querySelectorAll('.dialog-body button')].find(b=>b.innerText==='取消').click();true");
     await waitFor(()=>evaluate("!document.querySelector('.copy-editor')"),3000);
     assert.equal(videoSyncCalls.filter(c=>c.name==='generate_video').length,0);

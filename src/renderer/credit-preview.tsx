@@ -78,7 +78,7 @@ export function CreditPreview({project,episode,forShot=false,webUrl}:{
         <header>项目剩余<strong>{balance}</strong></header>
         <header className="ledger">网页所选节点预计消耗<strong>{cost}</strong></header>
         {preset&&<b>{preset}</b>}
-        <small role="status">{busy?'正在读取本集网页…':error||(q?'仅为网页选中节点的报价。MCP 默认线路可能不同，指定地区请在网页确认。':'请在本集网页点选视频节点，等估价显示后刷新。无需点击生成。')}</small>
+        <small role="status">{busy?'正在读取本集网页…':error||(q?'仅为网页选中节点的报价。本段自动同步后的报价显示在建框按钮上方。':'请在本集网页点选视频节点，等估价显示后刷新。无需点击生成。')}</small>
         <header><small>{caption?'网页快照 · '+caption:'Chrome / Edge'}</small>
           {url&&<button onClick={()=>void invoke('shell:openWeb',url).catch(e=>toast.error(message(e)))}><ExternalLink size={12}/>打开本集</button>}</header>
       </Popover.Content>

@@ -235,6 +235,8 @@ export interface CanvasRun {
   canvasTitle?: string;
   episode: string;
   segmentId: string;
+  webDraft?:import('./web-draft').WebDraft;
+  webPrice?:DramaPage;
   nodeId?: string;
   idempotencyKey: string;
   title: string;
