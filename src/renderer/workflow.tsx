@@ -206,7 +206,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
   const [duration, setDuration] = useState(() => savedPrefs.duration ?? '');
   const [negativePrompt, setNegativePrompt] = useState(() => savedPrefs.negativePrompt ?? '');
   const [generateAudio, setGenerateAudio] = useState(() => savedPrefs.generateAudio ?? true);
-  const webOnly=modelCode.startsWith('@web:')||prompt.length>10000;
+  const webOnly=modelCode.startsWith('@web:')||prompt.length>10000||!prompt.trim();
   const [immediate, setSubmitNow] = useState(() => savedPrefs.submit ?? true);
   const submitNow=!webOnly&&immediate;
   const loadingModels=catalog.busy;
@@ -511,7 +511,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
         </>}
       </div>}
 
-      <Field label={'视频提示词 · '+prompt.length.toLocaleString('en-US')+' 字'} hint={mcpStatus?.native?'含素材标签超过 10,000 字时，请选建框连线，保持本集画布打开。':undefined}><textarea rows={5} className="prompt-text" maxLength={30000} value={prompt} onChange={e => setPrompt(e.target.value)}/></Field>
+      <Field label={'视频提示词 · '+prompt.length.toLocaleString('en-US')+' 字'} hint={mcpStatus?.native?'建框保留原文，留空可建空框。超过一万字时请打开本集网页。':undefined}><textarea rows={5} className="prompt-text" maxLength={30000} value={prompt} onChange={e => setPrompt(e.target.value)}/></Field>
 
       {mcpStatus?.native && isLinked && <div className="settings-card stack">
         <div className="section-heading">
@@ -538,7 +538,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
         <Field label="负向提示词（可选，自动记住）"><input value={negativePrompt} placeholder="扭曲五官、畸形肢体、画面闪烁、水印等" onChange={e => updatePref({ negativePrompt: e.target.value })}/></Field>
         <div className="actions wrap">
           {currentModel?.supportsAudio && <label className="check"><input type="checkbox" checked={generateAudio} onChange={e => updatePref({ generateAudio: e.target.checked })}/>生成伴音 / 音轨</label>}
-          <label className="check"><input type="checkbox" disabled={webOnly} checked={submitNow} onChange={e => updatePref({ submit: e.target.checked })}/>{webOnly?'仅建框，自动同步至本集网页':'立即提交生成（取消勾选则仅在画布建节点不扣费）'}</label>
+          <label className="check"><input type="checkbox" disabled={webOnly} checked={submitNow} onChange={e => updatePref({ submit: e.target.checked })}/>{!prompt.trim()?'空白建框 · 使用平台默认参数':webOnly?'仅建框，自动同步至本集网页':'立即提交生成（取消勾选则仅在画布建节点不扣费）'}</label>
         </div>
       </div>}
 
@@ -556,7 +556,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
           <span>{mention && <strong style={{ marginRight: 6 }}>{mention}</strong>}{asset?.name ?? file}</span>
           <div className="actions">
             {mention && <button type="button" className="text-button" onClick={() => setPrompt(prev => (prev ? prev + ' ' : '') + mention)}>插入 {mention}</button>}
-            {mcpStatus?.native ? <small>{ref ? <><Check size={12}/> 已在本集画布 · 直接连线</> : '将自动导入本集画布并连线'}</small>
+            {mcpStatus?.native ? <small>{ref ? <><Check size={12}/> 已在本集画布 · 直接连线</> : submitNow?'将自动导入本集画布并连线':'未上传，建框时跳过'}</small>
               : plan?.nodes.length ? <Combo aria-label={'匹配画布资产 ' + (asset?.name ?? file)} value={ref?.id ?? ''} onValueChange={value => {
                 const node = plan.nodes.find(item => item.id === value);
                 setRefs([...refs.filter(item => item.assetPath !== file), ...(node ? [{ ...node, assetPath: file }] : [])]);
@@ -586,7 +586,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
         </div>
       </div>}
       <div className="actions end"><button onClick={close}>取消</button>
-        <button className="primary" data-video-action={mcpStatus?.native&&!submitNow?'draft':'submit'} disabled={busy || !prompt.trim() || (mcpStatus?.native && (!isLinked || isReadOnlyCanvas || !currentModel || !!currentModel.unavailable || loadingModels || !!catalog.error))} onClick={event => {if(event.isTrusted)void generate();}}>
+        <button className="primary" data-video-action={mcpStatus?.native&&!submitNow?'draft':'submit'} disabled={busy || (!prompt.trim()&&!mcpStatus?.native) || (mcpStatus?.native && (!isLinked || isReadOnlyCanvas || (!!prompt.trim()&&(!currentModel || !!currentModel.unavailable || loadingModels || !!catalog.error))))} onClick={event => {if(event.isTrusted)void generate();}}>
           {isReadOnlyCanvas ? '仅观察权限（不可提交）' : submitNow ? '新建视频窗口并生成' : '新建视频窗口并连线（不扣费）'}
         </button></div>
     </div>

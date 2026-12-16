@@ -89,7 +89,8 @@ export function loadSavedVideoPrefs(project?: Project): VideoGenOptions {
 
 
 
-export function VideoPresetBar({ project, episode, serverId, onProject, onChange }: {
+export function VideoPresetBar({ project, episode, serverId, onProject, onChange,snapshot }: {
+  snapshot?:import('../shared').DramaPage;
   project?: Project;
   episode: string;
   serverId: string;
@@ -271,6 +272,6 @@ export function VideoPresetBar({ project, episode, serverId, onProject, onChange
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
-    {project&&catalog.linked&&<CreditPreview forShot project={project} episode={episode} webUrl={catalog.data?.webUrl}/> }
+    {project&&catalog.linked&&<CreditPreview forShot snapshot={snapshot} requested={selected?.region} project={project} episode={episode} webUrl={catalog.data?.webUrl}/> }
   </div>;
 }

@@ -1022,11 +1022,37 @@
 .combo-option[data-disabled]:has(.model-route[data-web-active=true]){opacity:1}
 .credit-card .ledger{align-items:start;flex-direction:column;gap:5px}
 .credit-card .ledger strong{font-variant-numeric:tabular-nums;font-size:18px}
-.preset-bar .credit-chip{max-width:100%;white-space:normal;overflow-wrap:anywhere}
-.studio-shell .preset-bar .credit-chip:has(b){flex:1 0 100%;border:none;background:color-mix(in srgb,var(--accent) 6%,transparent);color:var(--muted);padding:5px 10px;font-size:11px;justify-content:flex-start}
-.preset-bar .credit-chip b{margin-left:auto;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
-.studio-shell .preset-bar .credit-chip:has(b) span{display:inline}
-.preset-bar .credit-chip:has(b)::after{content:'›';margin-left:5px;color:var(--muted)}
+.draft-stats{display:flex;align-items:center;justify-content:space-between;gap:3px 12px;flex-wrap:wrap;color:var(--muted)}
+.draft-stats small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.draft-stats .video-copy-line{column-gap:10px}
+.draft-recover{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.draft-recover small{flex:1 1 200px;line-height:1.6;overflow-wrap:anywhere}
+.draft-recover button{font-size:11px;padding:3px 6px}
+.studio-shell .segment-content .preset-bar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:start;gap:6px;min-width:0}
+.preset-bar .video-model-source{display:grid;grid-template-columns:minmax(0,1fr) 26px}
+.preset-bar .video-model-source [role=alert]{grid-column:1/-1}
+.studio-shell .preset-bar .credit-chip{display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;background:color-mix(in srgb,var(--accent) 5%,var(--panel));border:1px solid var(--line);padding:0 8px;min-height:30px;min-width:0;max-width:196px;overflow:hidden;color:var(--muted)}
+.preset-bar .credit-chip b{font-size:11px;overflow:hidden;text-overflow:ellipsis;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.preset-bar .credit-chip svg,.preset-bar .preset-trigger svg{flex-shrink:0}
+.preset-bar .preset-trigger span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studio-shell .preset-bar .preset-trigger{min-width:0}
+@container shot-actions (max-width:514px){
+ .studio-shell .preset-bar .credit-chip span,.preset-bar .preset-trigger svg:first-child{display:none}
+ .studio-shell .preset-bar .credit-chip{max-width:140px}
+}
+@container shot-actions (max-width:455px){
+ .studio-shell .preset-bar .credit-chip b{display:none}
+ .studio-shell .preset-bar .credit-chip span{display:inline}
+}
+@container shot-actions (max-width:390px){
+ .studio-shell .preset-bar .credit-chip span{display:none}
+ .studio-shell .segment-content .preset-bar{grid-template-columns:minmax(0,1fr) minmax(0,135px) 30px}
+}
+@container shot-actions (max-width:325px){
+ .studio-shell .segment-content .preset-bar{grid-template-columns:minmax(0,1fr) 30px 30px}
+ .studio-shell .preset-bar .preset-trigger span,.studio-shell .preset-bar .preset-trigger svg:not(:first-child){display:none}
+ .studio-shell .preset-bar .preset-trigger svg:first-child{display:block}
+}
 .website-clips .remote-clip-cover{contain:paint}
 .credit-card small{line-height:1.65;white-space:normal}
 .credit-card .ledger{border-top:1px solid var(--line);padding-top:10px}

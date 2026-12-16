@@ -89,6 +89,7 @@ function startFakeMcp(name, { supportsDelete = true, deleteReject = '' } = {}) {
           { name: 'search_nodes', inputSchema: { type: 'object', properties: { projectId: { type: 'integer' }, canvasId: { type: 'integer' }, nodeIds: { type: 'array' }, query: { type: 'string' }, isUploaded: { type: 'boolean' }, hasMedia: { type: 'boolean' }, types: { type: 'array' }, page: { type: 'integer' }, size: { type: 'integer' } } } },
           { name: 'import_media', inputSchema: { type: 'object', properties: { projectId: { type: 'integer' }, canvasId: { type: 'integer' }, mediaType: { type: 'string' }, sourceData: { type: 'string' }, title: { type: 'string' }, idempotencyKey: { type: 'string' }, idempotencyKeyPrefix: { type: 'string' }, items: { type: 'array' } } } },
           { name: 'batch_connect_nodes', inputSchema:{type:'object',properties:{items:{type:'array'}}}},
+          { name:'create_node',inputSchema:{type:'object',properties:{}} },
           { name: 'generate_video', inputSchema: { type: 'object', properties: { submit:{type:'boolean'},projectId: { type: 'integer' }, canvasId: { type: 'integer' }, prompt: { type: 'string' } } } },
           { name: 'await_generation', inputSchema: { type: 'object', properties: {} } },
           { name: 'batch_generate_video', inputSchema: { type: 'object', properties: { projectId: { type: 'integer' }, canvasId: { type: 'integer' }, idempotencyKeyPrefix: { type: 'string' }, items: { type: 'array' } } } },
@@ -107,10 +108,10 @@ function startFakeMcp(name, { supportsDelete = true, deleteReject = '' } = {}) {
       }
       if (method === 'tools/call') {
         calls.push({ tool: body.params.name, args: body.params.arguments });
-        if(['generate_video','list_models','batch_connect_nodes'].includes(body.params.name)){
+        if(['create_node','generate_video','list_models','batch_connect_nodes'].includes(body.params.name)){
           const fail=body.params.name==='generate_video'&&state.reject;
           const data=body.params.name==='list_models'?{items:[{modelCode:'seedance-2.5',modelName:'Seedance 2.5',inputConstraints:{audioMax:5},parameters:{duration:{allowed:[5,30]},resolution:{allowed:['480p']},aspectRatio:{allowed:['9:16']}}}]}:
-            body.params.name==='generate_video'?{createdNodes:[{entityId:'new-draft'}]}:{items:[{ok:true}]};
+            ['generate_video','create_node'].includes(body.params.name)?{createdNodes:[{entityId:'new-draft'}]}:{items:[{ok:true}]};
           const content=fail?{ok:false,error:{code:'CANVAS_REQUEST_REJECTED',message:'画布操作参数不符合当前能力'}}:{ok:true,data};
           res.writeHead(200,{'content-type':'application/json'});
           res.end(JSON.stringify({jsonrpc:'2.0',id:body.id,result:{isError:!!fail,content:[{type:'text',text:JSON.stringify(content)}]}}));
@@ -674,6 +675,8 @@ try {
       for(let n=0;n<240&&['queued','running'].includes(job.state);n++)await new Promise(r=>setTimeout(r,35));
       return job;
     }
+    fakeA.state.nodes.push({id:'draft-image',type:'image',title:selected.name});
+    spec.references=[{assetPath:selected.path,canvasId:9999,id:'draft-image',link:'draft-image',name:selected.name,mediaType:'image'}];
     fakeA.state.reject=true;
     const refused=await run();
     assert.match(refused.detail,/CANVAS_REQUEST_REJECTED/);
@@ -684,9 +687,21 @@ try {
     const calls=fakeA.calls.slice(start), request=calls.filter(c=>c.tool==='generate_video').at(-1).args;
     assert.equal(request.submit,false);assert.equal(request.duration,'30');assert.equal(request.resolution,'480p');assert.equal(request.aspectRatio,'9:16');
     assert.equal(request.model,'seedance-2.5');assert.equal(request.sourceNodeIds.length,1);
-    assert.equal(request.canvasNodeId,undefined);assert.equal(request.prompt.match(/@\[图片1\]/g)?.length,1);
+    assert.equal(request.canvasNodeId,undefined);assert.equal(request.prompt,segment.prompt);
     assert(calls.some(c=>c.tool==='batch_connect_nodes'&&c.args.items[0].targetNodeId==='new-draft'));
     assert(!calls.some(c=>c.tool==='await_generation'));
+    segment.prompt='1';
+    assert.equal((await run()).state,'done');
+    assert.equal(fakeA.calls.filter(c=>c.tool==='generate_video').at(-1).args.prompt,'1');
+    segment.prompt='';
+    assert.equal((await run()).state,'done');
+    const empty=fakeA.calls.filter(c=>c.tool==='create_node').at(-1).args;
+    assert.equal(empty.type,'videoGenerator');assert(!('prompt' in empty));
+    segment.assets=[];spec.references=[];
+    assert.equal((await run()).state,'done');
+    assert.equal(fakeA.calls.slice(start).filter(c=>c.tool==='create_node').length,2);
+    assert(!fakeA.calls.slice(start).some(c=>['import_media','update_node','await_generation'].includes(c.tool)));
+    assert(!fakeA.calls.slice(start).some(c=>c.tool==='generate_video'&&c.args.submit!==false));
   });
 
   await test('20','Prepare five, attach six, verify order and block unsafe writes and oversized prompts',async()=>{
@@ -725,7 +740,15 @@ try {
     await assert.rejects(complete('SUCCESS'),/安全回执/);
     inputs.reverse();await assert.rejects(complete(),/顺序/);assert.equal(writes,0);
     inputs.reverse();await complete();
-    assert.equal(prompt,original);assert.equal(writes,2);
+    assert.equal(prompt,original);assert.equal(first.prompt,original);assert.equal(writes,1);
+    args.prompt='1';
+    inputs=ids.slice(0,5);
+    prompt='1\n外套：@[图片1]\n场景：@[图片2]';
+    await completeDraft(client,tools,{canvasId:2,projectId:1},{data:{canvasNodeId:'new',operationStatus:'PREPARED',nodeStatus:'IDLE'}},args,'1',new AbortController().signal,()=>{});
+    assert.equal(prompt,'1');assert.equal(writes,3);
+    inputs=ids.slice(0,5);prompt='1\n人工追加了一行';
+    await assert.rejects(completeDraft(client,tools,{canvasId:2,projectId:1},{data:{canvasNodeId:'new',operationStatus:'PREPARED',nodeStatus:'IDLE'}},args,'1',new AbortController().signal,()=>{}),/已变更/);
+    assert.equal(writes,3);
   });
 
   await test('21','Reference videos mount separately and never include exports',async()=>{

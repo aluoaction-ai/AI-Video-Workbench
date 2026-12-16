@@ -317,7 +317,7 @@ export const AssetLibrary = memo(function AssetLibrary({ project, episode, view,
             </span>
           </span>}
           <div className="actions canvas-row-end">
-            {canvasLinked && onBatchUpload && selection.filter(p => !uploadedPaths?.has(p)).length >= 2 && <button className="text-button" title="一次打包批量防重上传全部已选未上传资产（最多 20 项/批）" onClick={onBatchUpload}>批量传 ({selection.filter(p => !uploadedPaths?.has(p)).length})</button>}
+            {canvasLinked && onBatchUpload && selection.filter(p => !uploadedPaths?.has(p)).length >= 1 && <button className="text-button" title="一次打包批量防重上传全部已选未上传资产（最多 20 项/批）" onClick={onBatchUpload}>批量传 ({selection.filter(p => !uploadedPaths?.has(p)).length})</button>}
             {canvasLinked && onCheckPermission && <button className="text-button" disabled={effectivePermNote?.state === 'checking'} title="检测当前集画布是可操控还是仅观察权限（0 积分）" onClick={onCheckPermission}>{effectivePermNote?.state === 'checking' ? '检测中…' : '查权限'}</button>}
             {!canvasLinked && onLinkCanvas && <button className="text-button" onClick={onLinkCanvas}>关联画布</button>}
           </div>

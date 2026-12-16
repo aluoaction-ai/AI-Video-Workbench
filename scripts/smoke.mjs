@@ -145,6 +145,10 @@ function rpc(input) {
       }))}});
       if(name==='list_models')return asText({ok:true,data:{items:regional?['cn','overseas'].map(region=>({modelCode:'seedance-2.5-'+region,modelName:'Seedance 2.5',region})):
         [{modelCode:'seedance-2.5',modelName:'Seedance 2.5',parameters:{duration:{allowed:[10]}}}]}});
+      if(name==='create_node'){
+        assert.equal(args.type,'videoGenerator');assert(!('prompt' in args));
+        return asText({ok:true,data:{createdNodes:[{entityId:'blank-only-node'}]}});
+      }
       if(name==='generate_video'){
         assert.equal(args.submit,false,'Only an isolated non-billable draft may be created');
         return asText({ok:true,data:{createdNodes:[{entityId:'test-only-node'}]}});
@@ -1210,7 +1214,7 @@ try {
   if (noTools) assert(!scan.node && !scan.antigravity && !scan.codex, 'API-only test contained installed tools');
   if(process.argv.includes('--video-sync')){
     assert(development&&origin.startsWith('http://127.0.0.1:'));
-    tools.push(...['list_projects','search_nodes','list_models','generate_video'].map(name=>({name,inputSchema:{type:'object',properties:{submit:{type:'boolean'}}}})));
+    tools.push(...['list_projects','search_nodes','list_models','generate_video','create_node'].map(name=>({name,inputSchema:{type:'object',properties:{submit:{type:'boolean'}}}})));
     const server={id:crypto.randomUUID(),name:'local-only',enabled:true,transport:'streamable',url:origin+'/mcp',headers:{},network:'direct',mappings:{},args:[],env:{},command:''};
     assert.equal((await invoke('config:get')).confirmVideo,true);
     await invoke('config:save',{servers:[server],routes:{canvas:server.id},confirmVideo:false});
@@ -1226,7 +1230,7 @@ try {
     child=startWorkbench();exited=once(child,'exit');await connect();
     await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
     await evaluate("document.dispatchEvent(new Event('visibilitychange'));true");
-    await waitFor(()=>evaluate("document.querySelector('.preset-model-combo')?.textContent.includes('网页国内') && !document.querySelector('.region-web')"),15000);
+    await waitFor(()=>evaluate("document.querySelector('.preset-model-combo')?.textContent.includes('默认') && document.querySelector('.preset-bar .credit-chip')?.textContent.includes('国内') && !document.querySelector('.region-web')"),15000);
     await waitFor(()=>evaluate("document.querySelectorAll('.credit-chip').length===2 && document.querySelector('.asset-filters')?.textContent.includes('视频') && document.querySelector('.select-all-cat')?.textContent==='全选'"),7000);
     await evaluate("document.querySelector('[aria-label=积分预览]').click();true");
     await waitFor(()=>evaluate("document.querySelector('.credit-card')?.textContent.includes('84 – 90') && !document.querySelector('.credit-card input')"),3000);
@@ -1256,7 +1260,21 @@ try {
     await evaluate("[...document.querySelectorAll('.dialog-body button')].find(b=>b.innerText==='取消').click();true");
     await waitFor(()=>evaluate("!document.querySelector('.copy-editor')"),3000);
     assert.equal(videoSyncCalls.filter(c=>c.name==='generate_video').length,0);
-    await snapshot('ui240.png');
+    const fits=await evaluate(`(()=>{
+      const panel=document.querySelector('.segment-content'),bar=panel.querySelector('.preset-bar'),b=bar.querySelector('.credit-chip b');
+      const css=panel.style.cssText,prior=b.textContent;
+      try{
+        b.textContent='2,327.2–2,422.18';
+        for(const width of [560,540,476,420,360,285]){
+          panel.style.width=width+'px';
+          const boxes=['.preset-model-combo','.preset-trigger','.credit-chip'].map(s=>bar.querySelector(s).getBoundingClientRect());
+          if(boxes.some(i=>Math.abs(i.top-boxes[0].top)>2||i.right>bar.getBoundingClientRect().right+1)||bar.scrollWidth>bar.clientWidth+1)return false;
+        }
+        return true;
+      }finally{panel.style.cssText=css;b.textContent=prior;}
+    })()`);
+    assert(fits,'Quote and model controls must share one line');
+    await snapshot('ui101.png');
     assert.equal((await invoke('config:get')).confirmVideo,false);
     await invoke('config:save',{confirmVideo:true});
     await waitFor(()=>invoke('window:isShown'),5000);
@@ -1268,6 +1286,17 @@ try {
     await waitFor(()=>videoSyncCalls.some(c=>c.name==='generate_video'&&c.args.submit===false),12000);
     assert.equal(videoSyncCalls.filter(c=>c.name==='generate_video').length,1);
     assert(!videoSyncCalls.some(c=>c.name==='await_generation'));
+    assert.equal(videoSyncCalls.find(c=>c.name==='generate_video').args.prompt,'隔离草稿，禁止实际提交');
+    await waitFor(()=>evaluate("!document.querySelector('button[data-video-action=draft]').disabled"),4000);
+    await evaluate(`(()=>{const el=document.querySelector('.segment-content textarea.prompt-text');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'');el.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
+    await waitFor(()=>evaluate("document.querySelector('button[data-video-action=draft]').textContent.includes('空白') && document.querySelector('button[data-video-action=submit]').disabled"),4000);
+    await delay(500);
+    const pt=await evaluate("(()=>{const el=document.querySelector('button[data-video-action=draft]');const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()");
+    for(const type of ['mousePressed','mouseReleased'])await cdp('Input.dispatchMouseEvent',{type,...pt,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
+    await waitFor(()=>videoSyncCalls.some(c=>c.name==='create_node'),7000);
+    assert(!videoSyncCalls.some(c=>c.name==='import_media'||c.name==='await_generation'));
+    assert.equal(videoSyncCalls.filter(c=>c.name==='generate_video').length,1);
+    console.log('PASS single row at 285–560px, literal draft, empty draft and no automatic imports');
     regional=true;
     await evaluate("document.querySelector('.video-model-source .icon-button').click();true");
     await waitFor(()=>evaluate("document.querySelector('.video-model-source')?.textContent.includes('重选')"),8000);

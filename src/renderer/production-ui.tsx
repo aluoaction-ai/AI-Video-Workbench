@@ -337,6 +337,7 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
           .filter(x=>x.segmentId===record.id&&x.episode===episode&&x.serverId===activeCanvasRoute&&x.projectId===link.projectId&&x.canvasId===link.canvasId)
           .sort((a,b)=>b.createdAt-a.createdAt)[0]:undefined;
         const page=last?.webPrice;
+        const emptyDraft=!segment.prompt.trim();
         const webOnly=webChoice||(copy??segment.prompt).length>10000;
         const outgoing=copy?{...segment,prompt:copy}:segment;
         const first = index === 0 || segments[index - 1].shot !== record.shot;
@@ -366,15 +367,14 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
                 onFocusChange={onPromptFocusChange}
                 onChange={prompt => onDraft({ ...segment, prompt })}
               />
-              <small>{segment.assets.length} 项已选资产{episode && projectObj?.canvasLinks?.[episode] ? ' · 目标画布：' + projectObj.canvasLinks[episode].canvasTitle : ''}</small>
+              <div className="draft-stats"><small>{segment.assets.length} 项素材{link?' · '+link.canvasTitle:''}</small>
+              <CopyEditor segment={segment} assets={assets??[]} mode={inputMode??'multimodal'} config={config} scan={scan} copy={copy} apply={text=>setSentCopy(text?{key:copyKey,text}:undefined)}/></div>
               {canvasJob && <div className="feedback" role="status"><LoaderCircle size={13}/> {canvasJob.detail}</div>}
-              <CopyEditor segment={segment} assets={assets??[]} mode={inputMode??'multimodal'} config={config} scan={scan} copy={copy} apply={text=>setSentCopy(text?{key:copyKey,text}:undefined)}/>
-              <VideoPresetBar project={projectObj} episode={episode ?? ''} serverId={activeCanvasRoute} onProject={onProject} onChange={next => { livePresetRef.current = next; setMode(next.inputMode);setWebChoice(!!next.model?.startsWith('@web:')); }}/>
-              {webOnly&&<small>在 Chrome 或 Edge 打开本集画布，建框后自动同步。生成由你在网页确认。</small>}
-              {page?.quote&&<div className="feedback" role="status"><b>本段草稿预计 {page.quote.min}{page.quote.max!==page.quote.min?' – '+page.quote.max:''} 积分</b> · {page.model} {page.region} · {page.settings} · {new Date(page.time).toLocaleTimeString()}</div>}
-              {last?.webDraft&&!canvasJob&&<div className="video-copy-line" role="status">
+              <VideoPresetBar snapshot={page} project={projectObj} episode={episode ?? ''} serverId={activeCanvasRoute} onProject={onProject} onChange={next => { livePresetRef.current = next; setMode(next.inputMode);setWebChoice(!!next.model?.startsWith('@web:')); }}/>
+              {emptyDraft?<small>空白建框 · 平台默认参数 · 只连已有素材</small>:webOnly&&<small>本集画布保持打开 · 只连已有素材 · 生成由你确认</small>}
+              {last?.webDraft?.verbatim&&!canvasJob&&<div className="draft-recover" role="status">
                 <small>{last.error||'上次草稿待同步'}</small>
-                <button type="button" onClick={()=>void navigator.clipboard.writeText(last.webDraft!.body).then(()=>notify('已复制含素材标签的原稿')).catch(()=>notify('无法写入剪贴板',true))}>复制原稿</button>
+                <button type="button" onClick={()=>void navigator.clipboard.writeText(last.webDraft!.body).then(()=>notify('已复制原稿')).catch(()=>notify('无法写入剪贴板',true))}>复制原稿</button>
                 <button type="button" data-video-action="resume" disabled={resuming} onClick={async event=>{
                   if(!event.isTrusted||!projectObj||resuming)return;
                   resume(true);
@@ -383,7 +383,7 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
                 }}>{resuming?'正在同步…':'继续同步原稿'}</button>
               </div>}
               <div className="segment-compact-actions">
-                <button className="primary" data-video-action="submit" type="button" disabled={webOnly||!!canvasJob||resuming} title={webOnly?'此线路只建框，由你在网页确认生成':'按当前预设新开窗口并同步生成'}
+                <button className="primary" data-video-action="submit" type="button" disabled={webOnly||!outgoing.prompt.trim()||!!canvasJob||resuming} title={webOnly?'此线路只建框，由你在网页确认生成':'按当前预设新开窗口并同步生成'}
                   onClick={event => {
                     if(!event.isTrusted)return;
                     const snapshot = { ...livePresetRef.current,submit:true };
@@ -392,15 +392,15 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
                   }}>
                   <Play size={14}/>确认生成视频
                 </button>
-                <button type="button" data-video-action="draft" disabled={!!canvasJob||resuming} title="按当前提示词、模型参数和已选素材创建视频草稿并连线，不提交生成"
+                <button type="button" data-video-action="draft" disabled={!!canvasJob||resuming} title="原文建框，只连画布已有素材，不上传、不提交生成"
                   onClick={event=>{
                     if(!event.isTrusted)return;
                     if(!onQuickGenerate||!episode||projectObj?.canvasLinks?.[episode]?.serverId!==activeCanvasRoute){
                       notify('请先在画布设置中关联本集画布');
                       onRun('canvas',activeCanvasRoute,segment);return;
                     }
-                    onQuickGenerate(outgoing,activeCanvasRoute,{...livePresetRef.current,submit:false});
-                  }}><Cable size={14}/>建框连线</button>
+                    onQuickGenerate(segment,activeCanvasRoute,{...livePresetRef.current,submit:false});
+                  }}><Cable size={14}/>{emptyDraft?'空白建框':'建框连线'}</button>
                 <button type="button" title="查看画布资产连线、选择画布已有素材或切换绑定画布" onClick={() => onRun('canvas', activeCanvasRoute, segment)}>
                   <Cable size={14}/>画布设置
                 </button>

@@ -2,16 +2,28 @@ import type {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import type {CanvasLink,McpTool} from '../shared';
 import {callMcp} from './mcp';
 import {decodeToolResult} from './dramatv-mcp';
-import {videoPrompt} from '../video-copy';
+import {sameText} from '../web-draft';
 
 type Source={label:string;mediaType:'video'|'image'|'audio'};
+// DramaTV may append one "title：@[图片N]" row per unmentioned input.
+export function addedReferenceLines(actual:string,expected:string,count:number){
+  if(!actual.startsWith(expected)||!actual.slice(expected.length).startsWith('\n'))return false;
+  const extra=actual.slice(expected.length).split('\n').filter(s=>s.trim());
+  const tags=new Set<string>();
+  if(!extra.length||extra.length>count)return false;
+  for(const line of extra){
+    const tag=/^[^\r\n]{1,350}[：:]\s*(@\[(?:图片|视频|音频)([1-9]\d*)\])\s*$/.exec(line);
+    if(!tag||Number(tag[2])>count||tags.has(tag[1])||expected.includes(tag[1]))return false;
+    tags.add(tag[1]);
+  }
+  return true;
+}
 export function stagedDraft(args:Record<string,unknown>,sources:Source[],tools:McpTool[]){
   if(args.submit!==false||args.inputMode!=='multimodal'||sources.length<=5)return;
   if(!['batch_connect_nodes','get_node_detail','update_node'].every(n=>tools.some(t=>t.name===n)))return;
   const ids=args.sourceNodeIds as string[];
   if(ids.length!==sources.length||!args.model)throw Error('草稿素材或模型不完整');
-  return {...args,submit:false,sourceNodeIds:ids.slice(0,5),
-    prompt:videoPrompt('工作台正在补齐素材连线，请勿生成。',sources.slice(0,5),'multimodal')};
+  return {...args,prompt:String(args.prompt??''),submit:false,sourceNodeIds:ids.slice(0,5)};
 }
 
 // Only touch the idle node returned by this exact prepare call. No billing or retry path here.
@@ -41,19 +53,25 @@ export async function completeDraft(client:Client,tools:McpTool[],link:CanvasLin
       throw Error('画布返回的素材数量或顺序不一致，已停止写入');
     const actual=String(node.data.prompt??'').replaceAll('\r','');
     const expected=prompt.replaceAll('\r','');
-    if(expected.length>8000?!actual.startsWith(expected.slice(0,7950)):actual!==expected)
+    if(sameText(actual,expected))return false;
+    if(addedReferenceLines(actual,expected,count))return true;
+    if(!sameText(actual,expected))
       throw Error('草稿提示词已变更或回读不一致，请核对网页');
   }
-  stage('校验新草稿模型和前 5 条连线');
-  await check(5,placeholder);
-  stage('正在补齐 '+(ids.length-5)+' 条连线');
-  for(let index=5;index<ids.length;index+=50){
+  const initial=Math.min(5,ids.length);
+  stage('校验新草稿模型和素材连线');
+  if(initial<ids.length){
+    await check(initial,placeholder);
+    stage('正在补齐 '+(ids.length-initial)+' 条连线');
+  }
+  for(let index=initial;index<ids.length;index+=50){
     const batch=await call('batch_connect_nodes',{idempotencyKeyPrefix:args.idempotencyKey+'-edge-'+index,
       items:ids.slice(index,index+50).map(sourceNodeId=>({sourceNodeId,targetNodeId:id}))});
     if((Array.isArray(batch.failed)?batch.failed.length:Number(batch.failed))>0)throw Error('部分连线失败');
   }
-  await check(ids.length,placeholder);
+  const appended=await check(ids.length,placeholder);
+  if(!appended&&placeholder===args.prompt)return;
   stage('按已核验的素材顺序填入完整提示词');
   await call('update_node',{nodeId:id,prompt:args.prompt,idempotencyKey:args.idempotencyKey+'-prompt'});
-  await check(ids.length,String(args.prompt));
+  if(await check(ids.length,String(args.prompt)))throw Error('画布仍在自动补充素材标签，原文未通过校验');
 }

@@ -22,7 +22,7 @@ export function webChoices(models:McpVideoModel[]){
   });
 }
 export interface WebDraft {
-  marker:string; body:string; placeholder:string; ids:string[]; base:string; label:string;
+  verbatim?:boolean; marker:string; body:string; placeholder:string; ids:string[]; base:string; label:string;
   region?:string; aspectRatio?:string; duration?:string; resolution?:string; generateAudio?:boolean;
 }
 export function verifyPrice(d:WebDraft,page:DramaPage){

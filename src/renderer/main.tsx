@@ -122,7 +122,7 @@ function App() {
   const [saving, setSaving] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
-  const [autoUploadCanvas, setAutoUploadCanvas] = useState(() => localStorage.getItem('autoUploadCanvas') !== '0');
+  const [autoUploadCanvas, setAutoUploadCanvas] = useState(() => localStorage.getItem('autoUploadCanvas') === '1');
   const [uploadingPaths, setUploadingPaths] = useState<Set<string>>(() => new Set());
   const uploadingRef = useRef<Set<string>>(new Set());
   const [episodePicked, setEpisodePicked] = useState<Record<string, string[]>>({});
@@ -473,7 +473,7 @@ function App() {
   const epPickKey = projectId + ':' + episode;
   useEffect(() => { setPreviewFocus(undefined); }, [projectId, episode]);
   useEffect(() => {
-    if (!projectId || !episode || !activeCanvasServer?.id || !currentCanvasLink?.canvasId) return;
+    if (!autoUploadCanvas || !projectId || !episode || !activeCanvasServer?.id || !currentCanvasLink?.canvasId) return;
     let alive = true;
     void invoke<{ linked: boolean; synced: number; totalMatched: number; project?: Project }>(
       'dramatv:syncCanvasBindings', projectId, episode, activeCanvasServer.id
@@ -481,7 +481,7 @@ function App() {
       if (alive && res?.project) update(res.project);
     }).catch(() => { /* silent read-only cloud status sync */ });
     return () => { alive = false; };
-  }, [projectId, episode, activeCanvasServer?.id, currentCanvasLink?.canvasId, refreshTick]);
+  }, [autoUploadCanvas, projectId, episode, activeCanvasServer?.id, currentCanvasLink?.canvasId, refreshTick]);
   const activeSelection = previewFocus
     ? (previewFocus.assetPaths.length || !previewFocus.matchedSegmentId
       ? previewFocus.assetPaths
@@ -619,7 +619,7 @@ function App() {
   async function quickGenerate(segment: Segment, route: string, videoOptions: VideoGenOptions) {
     if (!project) return;
     if (!route) { setTab('mcp'); notify('请先启用画布 MCP 服务器', true); return; }
-    if (!segment.prompt.trim()) { notify('请先填写分镜提示词', true); return; }
+    if (videoOptions.submit!==false&&!segment.prompt.trim()) { notify('请先填写分镜提示词', true); return; }
     const link = project.canvasLinks?.[episode];
     const hasRemoteProject = !!(link?.serverId === route || Object.values(project.canvasLinks ?? {}).some(item => item.serverId === route) || project.historyLinks?.[route]?.projectId);
     if (!hasRemoteProject) {
@@ -632,13 +632,13 @@ function App() {
       return;
     }
     try {
-      checkVideoChoice(project,episode,route,videoOptions);
+      if(videoOptions.submit!==false||segment.prompt.trim())checkVideoChoice(project,episode,route,videoOptions);
       if(link?.serverId===route){
         const sources=segment.assets.flatMap(path=>{
           const a=info?.assets.find(item=>item.path===path);
           return !a||a.kind==='note'?[]:[{label:a.name,mediaType:a.kind}];
         });
-        const size=videoPrompt(segment.prompt,sources,videoOptions.inputMode??'multimodal').length;
+        const size=videoOptions.submit===false?segment.prompt.length:videoPrompt(segment.prompt,sources,videoOptions.inputMode??'multimodal').length;
         if(size>promptLimit&&videoOptions.submit!==false)throw Error('长稿请点「建框连线」同步网页，或使用精简副本。');
       }
       await enqueue('canvas', route, segment, { videoOptions: { ...videoOptions, submit: videoOptions.submit!==false } });

@@ -11,7 +11,7 @@ const fixture=String.raw`<!doctype html><meta charset="utf-8"><title>Dramaly-Wor
 <button onclick="row.hidden=false">3 连线数量 4 节点数量</button>
 <div role="group" id="row" onclick="draft.hidden=false" title="跳转到：WB-1234567890abcdef QA" hidden>WB-1234567890abcdef QA</div>
 <section id="draft" hidden>
-<div contenteditable="true" role="textbox" id="edit" style="height:150px;overflow:auto">WB-1234567890abcdef 正在同步原稿，请勿提交。</div>
+<div contenteditable="true" role="textbox" id="edit" style="height:150px;overflow:auto">@[图片1]。。长镜。</div>
 <button id="trigger" aria-haspopup="menu" aria-expanded="false" onclick="items.hidden=false;this.setAttribute('aria-expanded','true')">Seedance 2.5 海外</button>
 <span>9:16 · 480p · 30s</span>
 <div id="items" hidden><button onclick="items.hidden=true;trigger.setAttribute('aria-expanded','false');trigger.innerText=this.innerText;cost.innerText='341 ~ 450'">Seedance 2.5 国内</button></div>
@@ -44,7 +44,7 @@ let browser;
  browser=spawn(path.join(process.env.ProgramFiles,'Google/Chrome/Application/chrome.exe'),['--user-data-dir='+__dirname,'--no-default-browser-check','--no-first-run','--disable-background-networking','--force-renderer-accessibility','--app='+url],{stdio:'ignore'});
  await delay(2700);
  const body='@[图片1]'.padEnd(8,'。')+'长镜。\\n'.repeat(2997)+'最后一行';
- const d={marker,label:'Seedance 2.5',base:model,region:'国内',placeholder:marker+' 正在同步原稿，请勿提交。',body,ids:[],aspectRatio:'9:16',resolution:'480p',duration:'30'};
+ const d={verbatim:true,marker,label:'Seedance 2.5',base:model,region:'国内',placeholder:body.slice(0,11),body,ids:[],aspectRatio:'9:16',resolution:'480p',duration:'30'};
  const run={state:'draft',id:'1234567890abcdef',idempotencyKey:'wb-vid-1234567890abcdef',webDraft:d,nodeId:'n',title,projectId:1,canvasId:2};
  const signal=AbortSignal.timeout(40000);
  const node={id:'n',title,inputs:[],type:'videoGenerator',status:'IDLE',data:{model,prompt:d.placeholder}};
@@ -60,7 +60,7 @@ let browser;
  assert.deepEqual(page.quote,{min:341,max:450});assert.equal(page.region,'国内');
  assert.equal(state.changed,true);assert.equal(state.value===body,true);
  assert.equal(state.title,'Dramaly-Workbench-Isolated');
- const tiny={...d,body:'原稿',placeholder:marker+' 原稿',region:'海外'};
+ const tiny={...d,body:'原稿',placeholder:'原稿',region:'海外'};
  const shortRun={...run,webDraft:tiny};
  node.data={model,prompt:tiny.placeholder};
  const names=[];
@@ -73,7 +73,7 @@ let browser;
     }
     return {items:[node]};
  },signal,async()=>({...page,region:'海外'}));
- assert.deepEqual(names,['get_node_detail','get_node_detail','update_node','get_node_detail']);
+ assert.deepEqual(names,['get_node_detail','get_node_detail']);
  node.data.prompt='手工编辑';
  await assert.rejects(syncPrepared(shortRun,async()=>({items:[node]}),signal),/已编辑/);
  node.status='GENERATING';

@@ -615,22 +615,35 @@ async function canvas(spec: WorkSpec, project: Project, server: McpServer, image
         if (pendingRun && !nodeId) throw new Error('上次提交尚未收到可核对的回执，请先在画布查看，暂缓重复生成');
         if (!nodeId) {
           update('核对「' + link.canvasTitle + '」画布已有资产（防重复上传）');
+          const draft=spec.videoOptions?.submit===false;
+          const blank=draft&&!segment.prompt.trim();
           const references = [...(spec.references ?? [])];
+          // Draft mode is strictly local-selection -> verified existing nodes. Never import or bind here.
+          if(draft){
+            const saved=project.bindings?.[server.id+':'+episode]??[];
+            for(const a of images){
+              const ref=saved.find(r=>r.assetPath===a.assetPath&&r.canvasId===link.canvasId);
+              if(ref&&!references.some(r=>r.assetPath===a.assetPath))references.push(ref);
+            }
+            if(references.some(r=>r.canvasId!==link.canvasId))throw Error('参考素材不属于当前画布，请刷新后重选');
+          }
           const remoteRefs = references.filter(ref => ref.assetPath.startsWith('remote:'));
           // Validate the actual transmission length before uploads or creating nodes.
           const localSources=images.flatMap(a=>a.kind==='note'?[]:[{label:a.name,mediaType:a.kind}]);
           const preSources=[...localSources,...remoteRefs.map(r=>({label:r.name,mediaType:r.mediaType??'image' as const}))];
-          const preview=videoPrompt(segment.prompt,preSources,spec.videoOptions?.inputMode??'multimodal');
+          const preview=draft?segment.prompt:videoPrompt(segment.prompt,preSources,spec.videoOptions?.inputMode??'multimodal');
           const route=webRoute(spec.videoOptions?.model);
-          let web=!!route||(preview.length>promptLimit&&spec.videoOptions?.submit===false);
+          let web=(!blank&&!!route)||(preview.length>promptLimit&&spec.videoOptions?.submit===false);
           const prepareWeb=async()=>{
             requireWebsite(server);
-            if(!['get_node_detail','update_node'].every(n=>tools.some(t=>t.name===n)))throw Error('缺少核验草稿工具');
+            if(!tools.some(t=>t.name==='get_node_detail'))throw Error('缺少核验草稿工具');
             update('检查本集 Dramaly 画布窗口');
             const page=await readDramaPage(link.projectId,link.canvasId);
             if(page.balance===undefined)throw Error('本集画布尚未加载完毕，请在登录后的画布显示余额后再建框');
           };
-          if(web)await prepareWeb();else checkPromptLength(tools,preview);
+          if(web)requireWebsite(server);
+          if(web&&preview.length>promptLimit)await prepareWeb();else checkPromptLength(tools,preview);
+          if(blank&&!tools.some(t=>t.name==='create_node'))throw Error('当前画布未提供创建空节点工具，请刷新工具目录');
           const explicitLocalRefs = references.filter(ref => !ref.assetPath.startsWith('remote:'));
           const remoteAssets = remoteRefs.length ? await listDramaTvCanvasAssets(client, tools, link, signal) : [];
           const remoteById = new Map(remoteAssets.map(item => [item.id, item]));
@@ -658,6 +671,7 @@ async function canvas(spec: WorkSpec, project: Project, server: McpServer, image
               usedNodeIds.add(explicit.id);
               continue;
             }
+            if(draft)continue;
             needBatchAssets.push({ filePath: image.file, assetPath: image.assetPath, assetName: image.name, kind: image.kind });
           }
 
@@ -699,7 +713,40 @@ async function canvas(spec: WorkSpec, project: Project, server: McpServer, image
           const opts = spec.videoOptions ?? {};
           // Recheck the exact user's choice. Never substitute another model or region.
 
-          const preliminaryMode: VideoInputMode = opts.inputMode ?? (
+          const skipped=draft?images.filter(a=>a.kind!=='note'&&!resolvedLocal.has(a.assetPath)).length:0;
+          if(skipped&&/@\[(图片|视频|音频)\d+\]/.test(segment.prompt))throw Error('正文中有编号引用，部分素材未上传。请先手动上传，避免编号错位。');
+          if(blank){
+            const id=randomUUID(),idempotencyKey='wb-empty-'+id;
+            const title='镜'+shotNumber(segment.shot)+'_第'+shotNumber(segment.part)+'段';
+            const intent:CanvasRun={id,serverId:server.id,projectId:link.projectId,canvasId:link.canvasId,canvasTitle:link.canvasTitle,
+              episode,segmentId:segment.id,idempotencyKey,title,state:'submitting',createdAt:Date.now(),updatedAt:Date.now()};
+            const ids=[...new Set(orderedSources.map(a=>a.id))];
+            task.noRetry();
+            saveCanvasRun(project.id,intent);
+            update('创建空白视频节点');
+            let result;
+            try{
+              result=decodeToolResult(await callMcp(client,tools,'create_node',{projectId:link.projectId,canvasId:link.canvasId,
+                type:'videoGenerator',title,idempotencyKey},signal));
+              if(result?.ok===false)throw new CanvasRejection(result.error?.message??'画布拒绝建框');
+            }catch(e){
+              if(e instanceof CanvasRejection)saveCanvasRun(project.id,{...intent,state:'failed',error:errorText(e)});
+              throw e;
+            }
+            const newId=extractNodeId(result).nodeId;
+            if(!newId||ids.includes(newId))throw Error('未收到可确认的空框回执，请在网页核对');
+            const record={...intent,nodeId:newId,state:'draft' as const,updatedAt:Date.now()};
+            const saved=saveCanvasRun(project.id,record);
+            emit('projectChanged',{projectId:project.id,episode,project:saved});
+            if(ids.length){
+              const linked=await ensureDramaTvConnections(client,tools,link,ids,newId,signal);
+              if(linked.failed.length)throw Error('空框已创建，部分素材未能连线。请核对原框。');
+            }
+            isDraftOnly=true;
+            update('已创建空白视频草稿 · 平台默认参数 · 连线 '+ids.length+' 项'+(skipped?' · 跳过未上传 '+skipped+' 项':''));
+            return [];
+          }
+          const preliminaryMode: VideoInputMode = draft&&!orderedSources.length?'text':opts.inputMode ?? (
             orderedSources.some(s => s.mediaType === 'audio' || s.mediaType === 'video') ? 'multimodal'
               : orderedSources.length === 0 ? 'text' : orderedSources.length === 1 ? 'first_frame' : orderedSources.length === 2 ? 'first_last' : 'reference'
           );
@@ -712,18 +759,17 @@ async function canvas(spec: WorkSpec, project: Project, server: McpServer, image
           const modelSpec=selectLiveModel(available,route?.base??opts.model);
           task.actual?.([modelSpec.name,route?.region??modelSpec.region].filter(Boolean).join(' · '));
           const effectiveModel=modelSpec.modelCode;
-          const validated = validateDramaTvGenerationRequest({ ...opts, model: effectiveModel || undefined }, orderedSources, modelSpec);
+          const validated = validateDramaTvGenerationRequest({ ...opts,inputMode:preliminaryMode, model: effectiveModel || undefined }, orderedSources, modelSpec);
           const sourceNodeIds = validated.sourceNodeIds;
 
           const runId = randomUUID();
           activeRunId = runId;
           const idempotencyKey = 'wb-vid-' + runId;
-          const body=videoPrompt(segment.prompt,orderedSources,validated.mode);
+          const body=draft?segment.prompt:videoPrompt(segment.prompt,orderedSources,validated.mode);
           if(!web&&opts.submit===false&&body.length>promptLimit){web=true;await prepareWeb();}
           const marker='WB-'+runId.replaceAll('-','').slice(0,16);
-          const placeholder=marker.length+1+body.length<=promptLimit?marker+'\n'+body:
-            videoPrompt(marker+' 正在同步原稿，请勿提交。',orderedSources,validated.mode);
-          const webDraft:WebDraft|undefined=web?{marker,body,placeholder,ids:sourceNodeIds,base:effectiveModel,
+          const placeholder=body.length>promptLimit?Array.from(body).slice(0,3000).join(''):body;
+          const webDraft:WebDraft|undefined=web?{verbatim:true,marker,body,placeholder,ids:sourceNodeIds,base:effectiveModel,
             label:route?.label??modelSpec.name,region:route?.region,aspectRatio:opts.aspectRatio,resolution:opts.resolution,
             duration:opts.duration,generateAudio:modelSpec.supportsAudio===false?undefined:opts.generateAudio}:undefined;
           const title = ((web?marker+' ':'')+'镜' + shotNumber(segment.shot) + '_第' + shotNumber(segment.part) + '段' + (segment.title ? ' ' + segment.title : '')).slice(0,web?76:240).trimEnd();
@@ -797,9 +843,11 @@ async function canvas(spec: WorkSpec, project: Project, server: McpServer, image
 
           if(web&&(value?.data?.canvasNodeId!==nodeId||value?.data?.nodeStatus!=='IDLE'||value?.data?.operationStatus!=='PREPARED'||sourceNodeIds.includes(nodeId)))
             throw Error('未核实新草稿安全回执，停止网页同步，请勿重复建框');
-          if(staged){
+          const verifyRaw=draft&&validated.mode==='multimodal'&&sourceNodeIds.length>0&&sourceNodeIds.length<=5&&
+            ['get_node_detail','update_node'].every(n=>tools.some(t=>t.name===n));
+          if(staged||verifyRaw){
             saveCanvasRun(spec.projectId,{...initialRun,nodeId,state:'draft',updatedAt:Date.now()});
-            try{await completeDraft(client,tools,link,value,args,staged.prompt,signal,update);}
+            try{await completeDraft(client,tools,link,value,args,staged?.prompt??String(args.prompt),signal,update);}
             catch(error){
               const reason='新草稿已保留，未提交生成。'+errorText(error)+'。请在原草稿核对，勿重复建框。';
               saveCanvasRun(spec.projectId,{...initialRun,nodeId,state:'draft',updatedAt:Date.now(),error:reason});
@@ -834,7 +882,7 @@ async function canvas(spec: WorkSpec, project: Project, server: McpServer, image
           if (opts.submit === false) {
             isDraftOnly = true;
             if(webDraft)draftRun=updatedProj.canvasRuns?.[runId];
-            update('已在「' + link.canvasTitle + '」创建新视频草稿窗口并连线 ' + sourceNodeIds.length + ' 项素材（未扣费）');
+            update('已在「' + link.canvasTitle + '」创建新视频草稿窗口并连线 ' + sourceNodeIds.length + ' 项素材（未扣费）'+(skipped?' · 跳过未上传 '+skipped+' 项':''));
             return [];
           }
           const retrySpec: WorkSpec = { ...spec, action: 'result', canvasRunId: runId };
@@ -1485,7 +1533,7 @@ async function work(spec: WorkSpec, task:TaskRuntime, job: Job) {
     return batchCanvas(spec, project, server, info.assets, task);
   }
   const segment = validateSegment(spec.segment!);
-  if (spec.action !== 'prompt' && !segment.prompt.trim() && spec.action !== 'result') throw new Error('请先填写分镜提示词');
+  if (spec.action !== 'prompt' && !segment.prompt.trim() && spec.action !== 'result' && !(spec.action==='canvas'&&spec.videoOptions?.submit===false)) throw new Error('请先填写分镜提示词');
   const images = spec.action === 'result' ? [] : inputs(project, segment, info.assets);
   if (spec.action === 'prompt') {
     update('生成分镜提示词');

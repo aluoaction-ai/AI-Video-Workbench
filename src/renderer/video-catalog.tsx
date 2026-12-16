@@ -92,11 +92,9 @@ export function VideoModelSelect({catalog,models,value,onChange}:{
   const selected=models.find(m=>modelKey(m)===value);
   const missing=linked&&data&&!selected;
   const when=data&&new Date(data.summary.checkedAt).toLocaleTimeString('zh-CN');
-  const normalize=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
-  const webRegion=(m:McpVideoModel)=>web.page?.model&&normalize(web.page.model)===normalize(m.name)?web.page.region:undefined;
   const single=(m:McpVideoModel)=>!!data&&!m.region&&/^(?:seedance-2\.5(?:-flash)?|seedance-2\.0-fast(?:-official)?)$/i.test(m.modelCode)&&
     !models.some(v=>v.region&&!v.choiceId?.startsWith('@web:')&&v.modelCode.split('@')[0]===m.modelCode);
-  const label=(m:McpVideoModel)=>m.name+(single(m)?' · MCP 默认'+(webRegion(m)?' / 网页'+webRegion(m):''):m.region&&!m.name.includes(m.region)?' · '+m.region:'');
+  const label=(m:McpVideoModel)=>m.name+(single(m)?' · 默认':m.region&&!m.name.includes(m.region)?' · '+m.region:'');
   const details=error|| (data?'同步于 '+when+' · '+data.summary.names.length+' 个工具 · '+models.length+' 个模型选项':'同步 MCP 视频模型');
   return <div className="video-model-source">
     <Combo className="preset-model-combo" aria-label="生视频模型" value={value} onValueChange={onChange}

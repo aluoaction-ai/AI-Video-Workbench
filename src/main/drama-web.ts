@@ -139,7 +139,8 @@ function Field {
   $match=@()
   foreach($edit in $doc.FindAll($sub,(ByType $ct::Edit))){
     $v=Clean (CurrentUrl $edit)
-    if(($v.StartsWith($r.marker) -and (!$r.write -or $v.Contains('正在同步原稿，请勿提交。'))) -or ($r.done -and $v.Length -gt 0 -and $v -ceq (Clean $r.body))){$match+=$edit}
+    $expected=if($r.done){$r.body}else{$r.placeholder}
+    if($v.Length -gt 0 -and $v -ceq (Clean $expected)){$match+=$edit}
   }
   if($match.Count -eq 1){return $match[0]}
 }
@@ -167,7 +168,6 @@ function Jump {
   return $false
 }
 try{
- if($r.done -or !(Field)){
    $jumped=Jump
    if(!$jumped){
      $menu=@(Buttons|Where-Object {$_.Current.Name -match '^\d+\s*连线数量\s*\d+\s*节点数量$'})
@@ -176,22 +176,23 @@ try{
    }
    if(!$jumped){StopWith '尚未在网页找到新草稿，请刷新画布后继续同步'}
    for($i=0;$i -lt 8;$i++){Start-Sleep -Milliseconds 250;if(Field){break}}
- }
  RequireField
  $pattern='^'+[regex]::Escape($r.label)+'\s*(国内|海外)$'
  function Trigger {
-   $found=@(Buttons|Where-Object {$_.Current.Name -match $pattern -and $_.GetCurrentPropertyValue($ae::IsExpandCollapsePatternAvailableProperty)})
+   $found=@(Buttons|Where-Object {$_.Current.Name -match $pattern -and !$_.Current.IsOffscreen})
+   if($found.Count -gt 1){$found=@($found|Where-Object {$_.GetCurrentPropertyValue($ae::IsExpandCollapsePatternAvailableProperty)})}
    if($found.Count -eq 1){return $found[0]}
  }
  if($r.region){
-   $t=Trigger
+   for($i=0;$i -lt 8;$i++){$t=Trigger;if($t){break};Start-Sleep -Milliseconds 320}
    if(!$t){StopWith '未找到草稿对应的地区模型选择器'}
    $want=(Clean $r.label)+$r.region
    if((Clean $t.Current.Name) -ne $want){
-     if($r.done){StopWith '已填入正文，未重新切换模型，请核对网页'}
      RequireField
-     $exp=$t.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
-     if($exp.Current.ExpandCollapseState -ne 'Expanded'){$exp.Expand()}
+     if($t.GetCurrentPropertyValue($ae::IsExpandCollapsePatternAvailableProperty)){
+       $exp=$t.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+       if($exp.Current.ExpandCollapseState -ne 'Expanded'){$exp.Expand()}
+     }elseif($t.Current.Name -match $pattern){InvokeExact $t}
      Start-Sleep -Milliseconds 450
      $pick=@(Buttons|Where-Object {(Clean $_.Current.Name) -eq $want -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen})
      if($pick.Count -ne 1){StopWith '网页没有唯一可用的目标线路，未改用默认线路'}
@@ -205,7 +206,7 @@ try{
  RequireField
  if($r.write){
    $field=Field
-   if(!(Clean (CurrentUrl $field)).StartsWith($r.marker)){StopWith '草稿已变更'}
+   if((Clean (CurrentUrl $field)) -cne (Clean $r.placeholder)){StopWith '草稿已变更'}
    $vp=$field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
    if($vp.Current.IsReadOnly){StopWith '网页未开放编辑'}
    $field.SetFocus()
@@ -244,7 +245,7 @@ export async function editWebDraft(run:import('../shared').CanvasRun,done:boolea
   if(cmd.length>31000)throw Error('网页同步脚本过长');
   const p=promisify(execFile)(exe,['-NoProfile','-NonInteractive','-EncodedCommand',cmd],
     {windowsHide:true,timeout:26000,maxBuffer:64000,signal,env:{...process.env,WB_PROJECT:String(projectId),WB_CANVAS:String(canvasId)}});
-  p.child.stdin?.on('error',()=>{}).end(JSON.stringify({marker:d.marker,title,label:d.label,region:d.region,done,write:!done&&d.body.length>10000,body:d.body}));
+  p.child.stdin?.on('error',()=>{}).end(JSON.stringify({marker:d.marker,title,placeholder:d.placeholder,label:d.label,region:d.region,done,write:!done&&d.body.length>10000,body:d.body}));
   const {stdout}=await p.catch(()=>{signal.throwIfAborted();throw Error('网页同步超时，请保持本集画布可见后重试');});
   const result=JSON.parse(stdout.trim());
   if(result.error)throw Error(result.error);

@@ -8,7 +8,7 @@ let busy=false;
 export async function syncPrepared(run:CanvasRun,call:Call,signal:AbortSignal,edit=editWebDraft):Promise<DramaPage>{
   if(busy)throw Error('另一条草稿正在同步，请稍后继续');
   const d=run.webDraft;
-  if(!d||run.state!=='draft'||!run.nodeId||d.ids.includes(run.nodeId)||!d.placeholder.startsWith(d.marker)||
+  if(!d||run.state!=='draft'||!run.nodeId||d.ids.includes(run.nodeId)||!d.verbatim||!d.placeholder||!d.body.startsWith(d.placeholder)||
     d.marker!=='WB-'+run.id.replaceAll('-','').slice(0,16)||run.idempotencyKey!=='wb-vid-'+run.id)
     throw Error('未核实草稿回执');
   busy=true;
@@ -43,12 +43,7 @@ export async function syncPrepared(run:CanvasRun,call:Call,signal:AbortSignal,ed
       }
       throw Error('平台尚未回读到目标线路或完整原稿。长稿可复制原稿后粘贴到原节点，待保存后继续同步');
     }
-    const next=await waitForSave(d.body.length>10000);
-    if(!next.done&&d.body.length<=10000){
-      // Text-only update never passes any generation parameters or submission flags.
-      await call('update_node',{nodeId:run.nodeId,prompt:d.body,idempotencyKey:run.idempotencyKey+'-final'});
-    }
-    if(!next.done)await waitForSave(true);
+    await waitForSave(true);
     return page;
   }finally{busy=false;}
 }
