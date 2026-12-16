@@ -1006,7 +1006,35 @@
 .video-model-source{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0;max-width:100%}
 .video-model-source .preset-model-combo{min-width:0;max-width:100%;width:auto;flex:1 1 auto}
 .video-model-source .icon-button{flex:none;width:26px;min-height:26px;padding:4px}
-.video-model-source .region-web{font-size:11px;padding:3px 5px;gap:4px;white-space:nowrap}
+.model-route{display:inline-flex;align-items:center;gap:7px}
+.model-route b{font-size:10px;font-weight:600;background:color-mix(in srgb,var(--accent) 11%,transparent);color:var(--accent-strong);border-radius:5px;padding:1px 5px}
+.model-route small{font-size:10px;color:var(--muted)}
+.video-copy-line{display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-size:11px;color:var(--muted)}
+.video-copy-line>span{margin-right:auto}
+.video-copy-line[data-excess=true]>span{color:var(--danger,#ba4132)}
+.video-copy-line button{font-size:11px;min-height:23px}
+.copy-editor{min-height:min(38vh,360px);line-height:1.75;resize:vertical}
+.studio-shell .asset-filter-row .asset-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:1;gap:3px;overflow:visible}
+.asset-filter-row .asset-filters button{min-width:0;padding-inline:2px}
+.asset-filter-row .select-all-cat{flex-shrink:0}
+.credit-chip{font-variant-numeric:tabular-nums;gap:4px;font-size:11px;min-height:28px;border-radius:9px;max-width:150px}
+.credit-card{width:min(318px,90vw);display:grid;gap:11px;font-size:12px;color:var(--text);background:var(--panel);padding:16px;border-radius:14px;box-shadow:0 12px 42px #14121a26;border:1px solid var(--line);z-index:1400}
+.credit-card header,.credit-card label{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.credit-card strong{font-size:19px;font-variant-numeric:tabular-nums}
+.credit-card input{width:128px;min-width:0;text-align:right}
+.credit-card small{line-height:1.65;white-space:normal}
+.credit-card .ledger{border-top:1px solid var(--line);padding-top:10px}
+@media(max-width:1150px){.topbar .credit-chip span{display:none}}
+@container shot-actions (max-width: 540px) {
+  .studio-shell .preset-bar{gap:4px}
+  .studio-shell .preset-bar .preset-trigger{padding-inline:6px;gap:4px;font-size:11px}
+  .studio-shell .preset-bar .preset-model-combo{font-size:11px;padding-inline:6px}
+  .studio-shell .preset-bar .credit-chip{padding-inline:6px;font-size:11px}
+}
+@container shot-actions (max-width: 435px) {
+  .preset-bar .credit-chip span{display:none}
+  .preset-bar .preset-trigger svg:first-child{display:none}
+}
 .video-model-source [role=alert]{flex-basis:100%;overflow-wrap:anywhere;color:var(--danger,#bd5146)}
 .mcp-tool-delta{flex-basis:100%;min-width:0;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
 .mcp-tool-delta summary{cursor:pointer}

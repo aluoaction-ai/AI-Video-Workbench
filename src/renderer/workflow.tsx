@@ -290,7 +290,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
             const local = info?.assets.find(item => item.path === file);
             if (!local || local.kind === 'note') continue;
             const target = norm(local.name);
-            const hits = res.assets.filter(a => (local.kind === 'audio' ? a.mediaType === 'audio' : a.mediaType === 'image') && norm(a.title) === target);
+            const hits = res.assets.filter(a => a.mediaType===local.kind && norm(a.title) === target);
             if (hits.length >= 1) {
               const hit = hits.find(a => a.mediaUrl) ?? hits[0];
               const idx = next.findIndex(item => item.assetPath === file);
@@ -406,7 +406,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
   const remoteMentionLabels = new Map<string, string>();
   const matchedNodeIds = new Set<string>();
   const duplicateNodeWarnings: string[] = [];
-  let imgIdx = 0, audIdx = 0;
+  let imgIdx = 0, audIdx = 0, vidIdx=0;
   for (const file of initial) {
     const asset = info?.assets.find(item => item.path === file);
     if (!asset || asset.kind === 'note') continue;
@@ -416,6 +416,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
       matchedNodeIds.add(matchedRef.id);
     }
     if (asset.kind === 'audio') mentionLabels.set(file, '@[音频' + (++audIdx) + ']');
+    else if(asset.kind==='video') mentionLabels.set(file,'@[视频'+(++vidIdx)+']');
     else mentionLabels.set(file, '@[图片' + (++imgIdx) + ']');
   }
   const extraCanvasAssets = canvasAssets.filter(item => !matchedNodeIds.has(item.id));
@@ -423,6 +424,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
     const asset = extraCanvasAssets.find(item => item.id === rid);
     if (!asset) continue;
     if (asset.mediaType === 'audio') remoteMentionLabels.set(rid, '@[音频' + (++audIdx) + ']');
+    else if(asset.mediaType==='video')remoteMentionLabels.set(rid,'@[视频'+(++vidIdx)+']');
     else remoteMentionLabels.set(rid, '@[图片' + (++imgIdx) + ']');
   }
 
@@ -507,7 +509,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
         </>}
       </div>}
 
-      <Field label="视频提示词"><textarea rows={5} className="prompt-text" maxLength={30000} value={prompt} onChange={e => setPrompt(e.target.value)}/></Field>
+      <Field label={'视频提示词 · '+prompt.length.toLocaleString('en-US')+' 字'} hint={mcpStatus?.native?'含素材标签上限 10,000 字。超出时可回到镜头使用「精简副本」。':undefined}><textarea rows={5} className="prompt-text" maxLength={30000} value={prompt} onChange={e => setPrompt(e.target.value)}/></Field>
 
       {mcpStatus?.native && isLinked && <div className="settings-card stack">
         <div className="section-heading">
@@ -574,7 +576,7 @@ export function CanvasDialog({ segment, route, project, episode, info, close, no
               <label className="check">
                 <input type="checkbox" checked={checked} onChange={e => setPickedRemoteIds(prev => e.target.checked ? [...prev, item.id] : prev.filter(id => id !== item.id))}/>
                 {mention && <strong style={{ marginRight: 4 }}>{mention}</strong>}
-                <span>[{item.mediaType === 'audio' ? '音频' : '图片'}] {item.title}</span>
+                <span>[{item.mediaType === 'audio' ? '音频' : item.mediaType==='video'?'视频':'图片'}] {item.title}</span>
               </label>
               {mention && <button type="button" className="text-button" onClick={() => setPrompt(prev => (prev ? prev + ' ' : '') + mention)}>插入 {mention}</button>}
             </div>;

@@ -2,7 +2,7 @@ import { Choice, Combo } from './combo';
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { MediaViewer } from './media-viewer';
-import { ArrowLeftRight, CheckSquare, Cloud, CloudUpload, Eye, FileUp, Headphones, LoaderCircle, Lock, ShieldCheck, Square, Unlock, Upload, Boxes, ChevronDown, FileText, FolderOpen, Image, Plus, RefreshCw, Search, Sparkles, Trash2, X, ZoomIn } from 'lucide-react';
+import { Film, ArrowLeftRight, CheckSquare, Cloud, CloudUpload, Eye, FileUp, Headphones, LoaderCircle, Lock, ShieldCheck, Square, Unlock, Upload, Boxes, ChevronDown, FileText, FolderOpen, Image, Plus, RefreshCw, Search, Sparkles, Trash2, X, ZoomIn } from 'lucide-react';
 import { roles, type Asset, type AssetRole, type CanvasAccess, type EpisodeInfo, type Mapping, type Project } from '../shared';
 import { invoke, message } from './client';
 import { Field, Modal, type Notify } from './ui';
@@ -31,7 +31,7 @@ export function BindProject({ onBind, onClose, notify }: { onBind: (value: Proje
   </Modal>;
 }
 
-const emptyAssets = () => ({ character: [], scene: [], prop: [], blocking: [], keyframe: [], voice: [] });
+const emptyAssets = () => ({ character: [], scene: [], prop: [], blocking: [], keyframe: [], voice: [],video:[] });
 const episodeAssetLabel = (project?: Project, episode?: string) => {
   const current = project?.mapping.episodes.find(item => item.id === episode);
   if (!current) return '';
@@ -330,7 +330,7 @@ export const AssetLibrary = memo(function AssetLibrary({ project, episode, view,
           {onAssetsToggle && visiblePaths.length > 0 && <button type="button" className="text-button select-all-cat"
             title={allInViewSelected ? '取消选中当前栏目的全部资产' : '一键选中当前栏目的全部 ' + visiblePaths.length + ' 项资产'}
             onClick={() => onAssetsToggle(visiblePaths, !allInViewSelected)}>
-            {allInViewSelected ? <><CheckSquare size={12}/>取消本栏</> : <><Square size={12}/>全选本栏({visiblePaths.length})</>}
+            {allInViewSelected ? <><CheckSquare size={12}/>取消</> : <><Square size={12}/>全选</>}
           </button>}
         </div>
       </div>
@@ -388,8 +388,8 @@ export const AssetLibrary = memo(function AssetLibrary({ project, episode, view,
         </details>}
       </div>
     </div>}
-    {zoomAsset && <MediaViewer image title={roles[zoomAsset.role]+' · '+zoomAsset.name} onDismiss={()=>setZoomAsset(undefined)}>
-      <img src={zoomAsset.url} alt={zoomAsset.name} title={zoomAsset.path}/>
+    {zoomAsset && <MediaViewer image={zoomAsset.kind==='image'} title={roles[zoomAsset.role]+' · '+zoomAsset.name} onDismiss={()=>setZoomAsset(undefined)}>
+      {zoomAsset.kind==='video'?<video controls autoPlay playsInline src={zoomAsset.url}/>:<img src={zoomAsset.url} alt={zoomAsset.name} title={zoomAsset.path}/>}
     </MediaViewer>}
     {noteEditor && <Modal title="编辑音色说明" onClose={() => setNoteEditor(undefined)}><div className="dialog-body stack">
       <Field label="音色备注"><textarea rows={5} maxLength={1800} value={noteEditor.text} onChange={e => setNoteEditor({ ...noteEditor, text: e.target.value })}/></Field>
@@ -416,12 +416,13 @@ const AssetTile = memo(function AssetTile({ asset, selected, fixed, uploaded, up
         {asset.kind === 'image' && !error ? <img src={asset.thumb ?? asset.url} alt="" loading="lazy" decoding="async"
           onError={() => setError(true)}/> :
           <div className="asset-glyph">
-            {asset.kind === 'audio' ? <Headphones size={20}/> : asset.kind === 'image' ? <Image size={20}/> : <FileText size={20}/>}</div>}
+            {asset.kind==='video'?<Film size={23}/>:asset.kind === 'audio' ? <Headphones size={20}/> : asset.kind === 'image' ? <Image size={20}/> : <FileText size={20}/>}</div>}
         <span>{asset.name}</span><i>{selected ? '✓' : ''}</i>
       </button>
       {(uploading || uploaded) && <span className={'asset-upload-chip ' + (uploading ? 'busy' : 'done')} title={uploading ? '正在上传到本集画布…' : '已上传到本集画布（无需重复上传）'}>
         {uploading ? <LoaderCircle size={11} className="spin"/> : <Cloud size={11}/>}
       </span>}
+      {asset.kind==='video' && <button className="asset-zoom-btn" title="播放参考视频" aria-label={'播放参考视频 '+asset.name} onClick={()=>zoom(asset)}><Film size={14}/></button>}
       {asset.kind === 'image' && !error && <button type="button" className="asset-zoom-btn" title="放大查看原图" aria-label={'放大查看 ' + asset.name}
         onClick={e => { e.stopPropagation(); zoom(asset); }}><ZoomIn size={13}/></button>}
     </div>
@@ -432,8 +433,8 @@ const AssetTile = memo(function AssetTile({ asset, selected, fixed, uploaded, up
     <div className="asset-actions">
       <button aria-label={(fixed ? '解锁 ' : '锁定 ') + asset.name} title={fixed ? '解锁' : '锁定'} className="icon-button" onClick={() => lock(asset.path, !fixed)}>{fixed ? <Lock size={12}/> : <Unlock size={12}/>}</button>
       {selected && <button className="icon-button" title="更换" aria-label={'更换 ' + asset.name} onClick={() => replace(asset.path)}><ArrowLeftRight size={12}/></button>}
-      <Combo aria-label={'归类 ' + asset.name} value={asset.role} onValueChange={value => classify(asset.path, value as AssetRole)}>
-        {Object.entries(roles).map(([key, label]) => <Choice value={key} key={key}>{label}</Choice>)}
+      <Combo disabled={asset.kind==='video'} aria-label={'归类 ' + asset.name} value={asset.role} onValueChange={value => classify(asset.path, value as AssetRole)}>
+        {Object.entries(roles).filter(([key])=>key!=='video'||asset.kind==='video').map(([key, label]) => <Choice value={key} key={key}>{label}</Choice>)}
       </Combo>
     </div>
   </article>;

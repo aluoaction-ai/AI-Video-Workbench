@@ -1,8 +1,18 @@
-# AI 视频工作台 v2.3.9
+# AI 视频工作台 v2.3.10
 
-[下载 Windows x64 安装包](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/download/v2.3.9/AI-Video-Workbench-Setup-2.3.9-x64.exe) · [版本与文件校验](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/tag/v2.3.9) · [源码 ZIP](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/download/v2.3.9/AI-Video-Workbench-2.3.9-source.zip)
+[下载 Windows x64 安装包](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/download/v2.3.10/AI-Video-Workbench-Setup-2.3.10-x64.exe) · [版本与文件校验](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/tag/v2.3.10) · [源码 ZIP](https://github.com/aluoaction-ai/AI-Video-Workbench/releases/download/v2.3.10/AI-Video-Workbench-2.3.10-source.zip)
 
-## 12 月 15 日同版更新
+## 画布建框和视频参考
+
+- 在单个镜头点「建框连线」。使用全能参考且素材超过 5 条时，支持分批连线的画布会先按所选模型和参数建立草稿，再补齐余下素材。工作台核验新节点、状态和连线顺序后才写入正式提示词。补线失败时请先检查网页上保留的草稿，避免重复建框。
+- 发送前按包含素材标签的副本检查 10,000 字上限。超长时点「精简副本」，可手动编辑、本地合并重复文字或主动调用 AI 精简。检查对白和时间轴后点「使用此副本」。副本供当前镜头快捷操作使用，原稿保留，切集后请重新核对。
+- 正式资产库新增「视频」，可播放并用作动作参考。导出目录中的成片不会自动当作参考。图片、视频和音频分别编号。单个本地参考视频上传上限为 110 MiB。
+- 模型下拉直接显示平台提供的地区。Seedance 2.5 和 Flash 在仅提供默认线路时显示「海外待核」，「国内」仅网页选项不可提交。没有可靠地区字段时，不根据价格猜线路。
+- 绑定画布后可在顶栏查项目余额，在镜头旁记录同参数网页报价并预估剩余积分。当前平台接口未提供报价和余额时须手填，记录不会自动扣减。
+
+「建框连线」不发起视频生成。请在网页草稿中核对后自行生成，或在工作台点「确认生成视频」新开窗口，避免两处重复提交。
+
+## 历史功能
 
 - 在单段点「建框连线」，把当前提示词、模型选项和素材写入画布新草稿。仅在平台明确支持 `submit=false` 时开放此操作，不提交生成。确定需要视频时，请在网页草稿上生成，或在工作台点「确认生成视频」新开窗口，两处无需重复点击。
 - 单段与批量生成使用工作台内确认卡。勾选「下次不再弹出二次确认」并确认后生效，随时可在「设置中心 → 默认任务分工」恢复。即使关闭二次确认，仍须本人主动点击。
@@ -12,7 +22,7 @@
 - 设置中心 → 引擎与连接 → 跟随本机登录。Codex 和 Antigravity 新任务使用对应官方 CLI 当前登录。使用独立账号时仍按工作台的选择执行。切换客户端账号后重新打开额度面板，读取官方窗口。查询失败时不套用旧账号的百分比。
 - 刷新模型读取 CLI 目录。GPT-6.3-Astra 是否可用取决于账号权限。DeepSeek 等 API 填入密钥后自动读取模型列表，未核验的预设单独标明。切换服务域名需要重新填写密钥。
 - 环境与网络按稳定器运行情况及双 CLI 实际配置显示接入状态。同步应用和快捷方式图标。
-- 同一天的修改沿用同一版本号。早先安装 2.3.9 的设备请退出后用本页新版安装包覆盖原目录，保留 data。同版本不会触发版本号升级。最新源码请下载附件 AI-Video-Workbench-2.3.9-source.zip 或查看 main，GitHub 自动生成的标签源码保留首版。
+- 同一天的更新沿用同一版本号。同版安装请先退出工作台，使用最新安装包覆盖原目录并保留 data。
 
 ## 首次安装与升级
 

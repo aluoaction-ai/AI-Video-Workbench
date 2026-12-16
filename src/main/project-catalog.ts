@@ -12,7 +12,7 @@ export const insideRelative = (directory: string, child: string) => {
 };
 export const referenceFolder = /^(?:\d+[-_. ]*)?(?:参考|参考素材|参考图|找图参考|风格参考|收集|废片|废图|草稿|备份|refs?|references?|collect(?:ion)?|discard|backups?|drafts?)$/i;
 export const premiereFolder = /^(?:Adobe Premiere Pro (?:Audio|Video) Previews|Premiere(?: Pro)? Auto[- ]?Save|Auto[- ]?Save|Peak(?: Files)?|(?:Media )?Cache(?: Files)?|PR自动保存|剪辑缓存)$/i;
-const exportFolder = /^(?:\d+[-_. ]*)?(?:(?:导出|输出)(?:视频|片段)?|片段|视频片段|成片|分镜视频|exports?|outputs?|deliverables?|renders?|clips?)$/i;
+export const exportFolder = /^(?:\d+[-_. ]*)?(?:(?:导出|输出)(?:视频|片段)?|片段|视频片段|成片|分镜视频|exports?|outputs?|deliverables?|renders?|clips?)$/i;
 const voiceCard = /音色|配音|声线|voice|audio/i;
 const ignoredFile = /^(?:~\$|\.|thumbs\.db$|desktop\.ini$|agents\.md$|workbench_agents\.md$)|\.(?:zip|7z|rar|bak|tmp|lock)$/i;
 const editorialLog = /(?:剪辑转换|转换(?:报告|日志)|Premiere.*(?:logs?|report)|(?:conversion|transcod(?:e|ing)).*(?:logs?|report)|日志|\.log$)/i;
@@ -34,7 +34,7 @@ export function fixedExclusion(file: string, head = ''): ProjectFileKind | undef
 
 export function canMount(kind: ProjectFileKind, file: string) {
   const mime = mimeOf(file);
-  if (kind === 'official_assets') return /^(?:audio|image)\//.test(mime) || (/\.(txt|md|docx|json)$/i.test(file) && voiceCard.test(file));
+  if (kind === 'official_assets') return /^(?:audio|image|video)\//.test(mime) || (/\.(txt|md|docx|json)$/i.test(file) && voiceCard.test(file));
   if (kind === 'exported_clips') return mime.startsWith('video/');
   if (kind === 'skills') return /\.(md|txt)$/i.test(file);
   if (kind.startsWith('script_')) return scriptPattern.test(file);
@@ -48,6 +48,7 @@ function classify(item: TreeItem, mapping: Mapping): {kind: ProjectFileKind; rea
   if (mapping.excludedDirs?.some(dir => insideRelative(dir, file))) return {kind: 'ignored', reason: '工程排除目录', fixed: true};
   if (item.unsafeText) return {kind: 'ignored', reason: '二进制、无法读取或超出采样范围', fixed: true};
   const formal = mapping.assetRoots?.some(dir => insideRelative(dir, file));
+  if (formal && canMount('exported_clips', file) && file.split('/').slice(0,-1).some(part=>exportFolder.test(part))) return {kind:'exported_clips',reason:'导出或片段目录',fixed:true};
   if (formal && canMount('official_assets', file)) return {kind: 'official_assets', reason: '正式资产目录', fixed: true};
   const basename = path.posix.basename(file);
   if (canMount('exported_clips', file) && file.split('/').slice(0, -1).some(part => exportFolder.test(part))) return {kind: 'exported_clips', reason: '导出或片段目录', fixed: true};

@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {ExternalLink,RefreshCw} from 'lucide-react';
+import {RefreshCw} from 'lucide-react';
 import {toast} from 'sonner';
 import type {McpCatalogSummary,McpVideoModel,Project,VideoInputMode} from '../shared';
 import {invoke,message} from './client';
@@ -90,21 +90,25 @@ export function VideoModelSelect({catalog,models,value,onChange}:{
   const selected=models.find(m=>modelKey(m)===value);
   const missing=linked&&data&&!selected;
   const when=data&&new Date(data.summary.checkedAt).toLocaleTimeString('zh-CN');
-  const label=(m:McpVideoModel)=>m.name+(m.region&&!m.name.includes(m.region)?' · '+m.region:'');
-  const webOnly=selected&&!selected.region&&/seedance[-_ ]?2\.5/i.test(selected.modelCode+' '+selected.name)&&
-    !models.some(m=>m.region&&m.name===selected.name);
+  const single=(m:McpVideoModel)=>!!data&&!m.region&&/^seedance-2\.5(?:-flash)?$/i.test(m.modelCode)&&
+    !models.some(v=>v.region&&v.modelCode.split('@')[0]===m.modelCode);
+  const label=(m:McpVideoModel)=>m.name+(single(m)?' · 海外待核':m.region&&!m.name.includes(m.region)?' · '+m.region:'');
   const details=error|| (data?'同步于 '+when+' · '+data.summary.names.length+' 个工具 · '+models.length+' 个模型选项':'同步 MCP 视频模型');
   return <div className="video-model-source">
     <Combo className="preset-model-combo" aria-label="生视频模型" value={value} onValueChange={onChange}
       onOpenChange={open=>{if(open)void sync(30000);}} disabled={linked&&!data}
       triggerText={linked&&!data?(busy?'同步模型中…':'模型目录不可用'):selected?label(selected):'请重选模型'}>
-      {models.map(m=><Choice key={modelKey(m)} value={modelKey(m)} disabled={!!m.unavailable}>
-        {label(m)}{m.unavailable?' · 不可用':m.durationRange?' · '+m.durationRange+'s':''}
-      </Choice>)}
+      {models.flatMap(m=>{
+        const region=single(m)?'默认 · 海外待核':m.region;
+        const option=<Choice key={modelKey(m)} value={modelKey(m)} disabled={!!m.unavailable}>
+          <span className="model-route">{m.name}{region&&<b>{region}</b>}<small>{m.unavailable?'不可用':m.durationRange?m.durationRange+'s':''}</small></span>
+        </Choice>;
+        return single(m)?[option,<Choice key={'web:'+m.modelCode} value={'web:'+m.modelCode} disabled>
+          <span className="model-route">{m.name}<b>国内</b><small>仅网页</small></span>
+        </Choice>]:[option];
+      })}
     </Combo>
     {linked&&<button type="button" className="icon-button" disabled={busy} onClick={()=>void sync()} title={details} aria-label="同步模型与 MCP 工具"><RefreshCw size={13} className={busy?'animate-spin':''}/></button>}
-    {data&&webOnly&&<button type="button" className="text-button region-web" title="MCP 未提供地区参数。需要指定国内或海外时，请在网页选择，工作台不会代为提交。" disabled={!data.webUrl}
-      onClick={()=>void invoke('shell:openWeb',data.webUrl).catch(e=>toast.error(message(e)))}>国内 / 海外仅网页 <ExternalLink size={11}/></button>}
     {(error||selected?.unavailable||missing)&&<small role="alert">{error||selected?.unavailable||'原模型或线路已变化，请重选'}</small>}
   </div>;
 }

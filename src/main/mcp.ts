@@ -118,7 +118,7 @@ export class CanvasRejection extends Error {}
 export function canvasFailure(payload:unknown){
   const result=payload as {ok?:boolean;error?:{code?:string;message?:string}};
   const code=result?.error?.code;
-  if(result?.ok!==false||typeof code!=='string'||!['CANVAS_REQUEST_REJECTED','INVALID_REQUEST','PARAM_ERROR','INSUFFICIENT_CREDITS'].includes(code))return;
+  if(result?.ok!==false||typeof code!=='string'||!['CANVAS_REQUEST_REJECTED','MODEL_CHANNEL_UNAVAILABLE','INVALID_REQUEST','PARAM_ERROR','INSUFFICIENT_CREDITS'].includes(code))return;
   const reason=String(result.error?.message||'画布拒绝本次请求').slice(0,240);
   const advice=code==='INSUFFICIENT_CREDITS'?'请检查项目积分':'请核对模型、输入模式、素材编号和提示词长度。未自动重试。';
   return new CanvasRejection(reason+' · '+code+' · '+advice);

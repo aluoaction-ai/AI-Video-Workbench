@@ -106,10 +106,10 @@ export interface McpCatalogSummary {
   names:string[]; added:string[]; removed:string[]; changed:string[]; checkedAt:number;
 }
 export interface McpTool { name: string; description?: string; inputSchema: Record<string, unknown>; annotations?: { readOnlyHint?: boolean } }
-export const roles = { character: '角色', scene: '场景', prop: '道具', blocking: '站位图', keyframe: '关键帧', voice: '音色' } as const;
+export const roles = { character: '角色', scene: '场景', prop: '道具', blocking: '站位图', keyframe: '关键帧', voice: '音色', video:'视频' } as const;
 export type AssetRole = keyof typeof roles;
 export type AssetDirs = Partial<Record<AssetRole, string[]>>;
-export type AssetKind = 'image' | 'audio' | 'note';
+export type AssetKind = 'image' | 'audio' | 'video' | 'note';
 export interface EpisodeAssets { locked: string[]; roles: Record<string, AssetRole>; notes?: Record<string, string> }
 export interface ScriptVersion { id: string; name: string; time: number; text: string; backup?: boolean; source?: string; sourceMtime?: number }
 export const projectFileKinds = ['official_assets', 'skills', 'script_zh', 'script_bilingual', 'script_revised', 'exported_clips', 'reference_drafts', 'pr_projects_and_logs', 'ignored'] as const;

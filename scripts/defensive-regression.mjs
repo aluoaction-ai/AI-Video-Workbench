@@ -18,7 +18,7 @@ fs.writeFileSync(path.join(projDir, 'EP01', '资产', '角色A.png'), Buffer.fro
 // Bundle core main modules for fast, deterministic in-process regression execution
 const bundleDir = path.join(tmpRoot, 'bundles');
 fs.mkdirSync(bundleDir, { recursive: true });
-for (const mod of ['projects.ts', 'dramatv-mcp.ts', 'production.ts', 'mcp-history.ts', 'config.ts','mcp-catalog.ts','video-request.ts']) {
+for (const mod of ['projects.ts', 'dramatv-mcp.ts', 'production.ts', 'mcp-history.ts', 'config.ts','mcp-catalog.ts','video-request.ts','staged-draft.ts']) {
   buildSync({
     entryPoints: [path.join(workspace, 'src', 'main', mod)],
     bundle: true,
@@ -687,6 +687,54 @@ try {
     assert.equal(request.canvasNodeId,undefined);assert.equal(request.prompt.match(/@\[图片1\]/g)?.length,1);
     assert(calls.some(c=>c.tool==='batch_connect_nodes'&&c.args.items[0].targetNodeId==='new-draft'));
     assert(!calls.some(c=>c.tool==='await_generation'));
+  });
+
+  await test('20','Prepare five, attach six, verify order and block unsafe writes and oversized prompts',async()=>{
+    const {stagedDraft,completeDraft}=req(path.join(bundleDir,'staged-draft.cjs'));
+    const video=req(path.join(bundleDir,'video-request.cjs'));
+    const tools=['batch_connect_nodes','get_node_detail','update_node'].map(name=>({name,inputSchema:{type:'object'}}));
+    const sources=Array.from({length:11},(_,i)=>({label:'素材'+i,mediaType:i<8?'image':i===8?'video':'audio'}));
+    const ids=sources.map((_,i)=>'src-'+i);
+    const original=video.videoPrompt('动作参考@[素材8]。',sources,'multimodal');
+    assert.match(original,/@\[视频1\]/);
+    assert.match(original,/@\[音频2\]/);
+    assert.equal(video.videoPrompt(original,sources,'multimodal'),original);
+    assert.equal(video.checkPromptLength(tools,'文'.repeat(10000)).length,10000);
+    assert.throws(()=>video.checkPromptLength(tools,'文'.repeat(10001)),/精简副本/);
+    const args={inputMode:'multimodal',prompt:original,sourceNodeIds:ids,model:'seedance-2.5',title:'QA',submit:false,idempotencyKey:'new-id'};
+    assert.equal(stagedDraft({...args,submit:true},sources,tools),undefined);
+    const first=stagedDraft(args,sources,tools);
+    assert.deepEqual(first.sourceNodeIds,ids.slice(0,5));
+    assert.equal(first.submit,false);
+    let inputs=[...first.sourceNodeIds],prompt=first.prompt,writes=0;
+    const client={async callTool({name,arguments:a}){
+      let data;
+      if(name==='get_node_detail'){
+        assert.deepEqual(a.nodeIds,['new']);
+        data={items:[{id:'new',type:'videoGenerator',title:'QA',status:'IDLE',data:{model:args.model,veoInputMode:args.inputMode,prompt},inputs}]};
+      }else if(name==='batch_connect_nodes'){
+        assert.equal(a.items.length,6);
+        for(const row of a.items){assert.equal(row.targetNodeId,'new');inputs.push(row.sourceNodeId);}
+        data={failed:0};writes++;
+      }else if(name==='update_node'){
+        assert.equal(a.nodeId,'new');assert.deepEqual(inputs,ids);prompt=a.prompt;data={};writes++;
+      }else assert.fail(name);
+      return {content:[{type:'text',text:JSON.stringify({ok:true,data})}]};
+    }};
+    const complete=(nodeStatus='IDLE')=>completeDraft(client,tools,{canvasId:2,projectId:1},{data:{canvasNodeId:'new',operationStatus:'PREPARED',nodeStatus}},args,first.prompt,new AbortController().signal,()=>{});
+    await assert.rejects(complete('SUCCESS'),/安全回执/);
+    inputs.reverse();await assert.rejects(complete(),/顺序/);assert.equal(writes,0);
+    inputs.reverse();await complete();
+    assert.equal(prompt,original);assert.equal(writes,2);
+  });
+
+  await test('21','Reference videos mount separately and never include exports',async()=>{
+    const base=path.join(projDir,'EP01','资产');
+    fs.mkdirSync(path.join(base,'导出'),{recursive:true});
+    for(const name of ['动作.webm','导出/成片.webm'])fs.copyFileSync(path.join(workspace,'scripts','fixtures','smoke.webm'),path.join(base,name));
+    const {assets}=await projectsMod.episodeInfo(projectsMod.projectGet(bound.id),'EP01',true,false);
+    assert(assets.some(a=>a.role==='video'&&a.kind==='video'&&a.path.endsWith('动作.webm')));
+    assert(!assets.some(a=>a.path.endsWith('成片.webm')));
   });
 
   console.log('All ' + results.length + ' defensive regression tests passed.');

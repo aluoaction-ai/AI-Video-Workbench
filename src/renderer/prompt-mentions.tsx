@@ -1,5 +1,5 @@
 import { Fragment, memo, useMemo } from 'react';
-import { Headphones, Image as ImageIcon } from 'lucide-react';
+import { Film, Headphones, Image as ImageIcon } from 'lucide-react';
 import type { Asset } from '../shared';
 
 const extTail = /\.(?:png|jpe?g|webp|gif|bmp|avif|wav|mp3|aac|m4a|ogg|flac|mp4|m4v|mov|webm|mkv|ogv)$/i;
@@ -9,7 +9,7 @@ const looseKey = (raw: string) => strictKey(raw).replace(/[·•.\-_\s/\\]+/g, '
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Matches `@[assetName]` (with optional surrounding backticks) and optional trailing extension
-const BRACKET_PATTERN = '`?@\\[([^\\[\\]\\r\\n]{1,120})\\](?:\\.(?:png|jpe?g|webp|gif|bmp|avif|wav|mp3|aac|m4a|flac))?`?';
+const BRACKET_PATTERN = '`?@\\[([^\\[\\]\\r\\n]{1,120})\\](?:\\.(?:png|jpe?g|webp|gif|bmp|avif|wav|mp3|aac|m4a|flac|mp4|m4v|webm|mov|mkv|ogv))?`?';
 
 function buildMentionRegex(assets?: Asset[]): RegExp {
   const names = [...new Set((assets ?? []).map(a => cleanMention(a.name)).filter(Boolean))]
@@ -18,7 +18,7 @@ function buildMentionRegex(assets?: Asset[]): RegExp {
   // Match either `@[anything]` OR bare `@KnownAssetName` (with optional legacy extension)
   const bareAlt = names.map(escapeRegex).join('|');
   return new RegExp(
-    BRACKET_PATTERN + '|`?@(' + bareAlt + ')(?:\\.(?:png|jpe?g|webp|gif|bmp|avif|wav|mp3|aac|m4a|flac))?`?',
+    BRACKET_PATTERN + '|`?@(' + bareAlt + ')(?:\\.(?:png|jpe?g|webp|gif|bmp|avif|wav|mp3|aac|m4a|flac|mp4|m4v|webm|mov|mkv|ogv))?`?',
     'gi',
   );
 }
@@ -39,14 +39,14 @@ export function extractMentionedAssets(text: string, assets?: Asset[], selectedP
     if (lk && !loose.has(lk)) loose.set(lk, a);
   }
   const imgs: Asset[] = [];
-  const auds: Asset[] = [];
+  const auds: Asset[] = [], vids: Asset[] = [];
   if (selectedPaths?.length && assets?.length) {
     const byPath = new Map(assets.map(a => [a.path, a]));
     for (const p of selectedPaths) {
       const hit = byPath.get(p);
       if (!hit || hit.kind === 'note') continue;
       if (hit.kind === 'audio') auds.push(hit);
-      else imgs.push(hit);
+      else (hit.kind==='video'?vids:imgs).push(hit);
     }
   }
   const out: { label: string; asset?: Asset; isAudio: boolean }[] = [];
@@ -59,8 +59,9 @@ export function extractMentionedAssets(text: string, assets?: Asset[], selectedP
     let asset: Asset | undefined = strict.get(strictKey(display)) ?? loose.get(looseKey(display));
     if (!asset) {
       const imgIdx = /^图片\s*(\d+)$/i.exec(display);
-      const audIdx = /^音频\s*(\d+)$/i.exec(display);
+      const vidIdx = /^视频\s*(\d+)$/i.exec(display), audIdx = /^音频\s*(\d+)$/i.exec(display);
       if (imgIdx) asset = imgs[Number(imgIdx[1]) - 1];
+      else if (vidIdx) asset = vids[Number(vidIdx[1])-1];
       else if (audIdx) asset = auds[Number(audIdx[1]) - 1];
     }
     const dedupeKey = asset?.path ?? strictKey(display);
@@ -87,7 +88,7 @@ export const PromptRichView = memo(function PromptRichView({
   onClick?: () => void;
   title?: string;
 }) {
-  const { byStrict, byLoose, orderedImages, orderedAudios, mentionRe } = useMemo(() => {
+  const { byStrict, byLoose, orderedImages, orderedAudios, orderedVideos, mentionRe } = useMemo(() => {
     const strict = new Map<string, Asset>();
     const loose = new Map<string, Asset>();
     for (const a of assets ?? []) {
@@ -97,17 +98,17 @@ export const PromptRichView = memo(function PromptRichView({
       if (lk && !loose.has(lk)) loose.set(lk, a);
     }
     const imgs: Asset[] = [];
-    const auds: Asset[] = [];
+    const auds: Asset[] = [], vids: Asset[] = [];
     if (selectedPaths?.length && assets?.length) {
       const byPath = new Map(assets.map(a => [a.path, a]));
       for (const p of selectedPaths) {
         const hit = byPath.get(p);
         if (!hit || hit.kind === 'note') continue;
         if (hit.kind === 'audio') auds.push(hit);
-        else imgs.push(hit);
+        else (hit.kind==='video'?vids:imgs).push(hit);
       }
     }
-    return { byStrict: strict, byLoose: loose, orderedImages: imgs, orderedAudios: auds, mentionRe: buildMentionRegex(assets) };
+    return { byStrict: strict, byLoose: loose, orderedImages: imgs, orderedAudios: auds, orderedVideos: vids, mentionRe: buildMentionRegex(assets) };
   }, [assets, selectedPaths]);
 
   const nodes = useMemo(() => {
@@ -125,8 +126,9 @@ export const PromptRichView = memo(function PromptRichView({
       let asset: Asset | undefined = byStrict.get(strictKey(display)) ?? byLoose.get(looseKey(display));
       if (!asset) {
         const imgIdx = /^图片\s*(\d+)$/i.exec(display);
-        const audIdx = /^音频\s*(\d+)$/i.exec(display);
+        const vidIdx = /^视频\s*(\d+)$/i.exec(display), audIdx = /^音频\s*(\d+)$/i.exec(display);
         if (imgIdx) asset = orderedImages[Number(imgIdx[1]) - 1];
+        else if (vidIdx) asset = orderedVideos[Number(vidIdx[1])-1];
         else if (audIdx) asset = orderedAudios[Number(audIdx[1]) - 1];
       }
       const isAudio = asset ? asset.kind === 'audio' : /音色|配音|声线|音频|voice|audio/i.test(display);
@@ -141,7 +143,7 @@ export const PromptRichView = memo(function PromptRichView({
           ) : isAudio ? (
             <span className="inline-chip-glyph"><Headphones size={12}/></span>
           ) : (
-            <span className="inline-chip-glyph"><ImageIcon size={12}/></span>
+            <span className="inline-chip-glyph">{asset?.kind==='video'?<Film size={12}/>:<ImageIcon size={12}/>}</span>
           )}
           <span className="inline-chip-name">{asset ? asset.name : display}</span>
         </span>
@@ -152,7 +154,7 @@ export const PromptRichView = memo(function PromptRichView({
       parts.push(<Fragment key={'t' + keyIdx++}>{text.slice(lastIndex)}</Fragment>);
     }
     return parts;
-  }, [text, byStrict, byLoose, orderedImages, orderedAudios, mentionRe]);
+  }, [text, byStrict, byLoose, orderedImages, orderedAudios, orderedVideos, mentionRe]);
 
   return (
     <div className={'prompt-rich-view ' + (className ?? '')} onClick={onClick} title={title}>

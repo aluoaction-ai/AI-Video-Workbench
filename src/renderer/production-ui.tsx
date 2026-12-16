@@ -1,3 +1,4 @@
+import { CopyEditor } from './prompt-copy';
 import { MediaViewer } from './media-viewer';
 import { ClipPicker, type ClipListing } from './clip-picker';
 import { Choice, Combo } from './combo';
@@ -213,7 +214,7 @@ function MentionPromptEditor({
         <span key={item.asset?.path ?? item.label} className={'inline-asset-chip ' + (item.asset ? (item.isAudio ? 'is-audio' : 'is-image') : 'is-missing')}>
           {item.asset && item.asset.kind === 'image' && (item.asset.thumb || item.asset.url)
             ? <img className="inline-chip-thumb" src={item.asset.thumb ?? item.asset.url} alt=""/>
-            : item.isAudio ? <span className="inline-chip-glyph"><Headphones size={12}/></span> : <span className="inline-chip-glyph"><ImageIcon size={12}/></span>}
+            : item.asset?.kind==='video' ? <span className="inline-chip-glyph"><Film size={12}/></span> : item.isAudio ? <span className="inline-chip-glyph"><Headphones size={12}/></span> : <span className="inline-chip-glyph"><ImageIcon size={12}/></span>}
           <span className="inline-chip-name">{item.label}</span>
         </span>
       ))}
@@ -248,8 +249,11 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
   const [batchMode, setBatchMode] = useState(false);
   const [batchIds, setBatchIds] = useState<string[]>([]);
   const [shots] = useAutoAnimate<HTMLDivElement>();
+  const [sentCopy,setSentCopy]=useState<{key:string;text:string}>();
+  const [inputMode,setMode]=useState(loadSavedVideoPrefs(projectObj).inputMode);
+  useEffect(()=>{setSentCopy(undefined);},[projectObj?.id,episode,selection,inputMode]);
   const livePresetRef = useRef<VideoGenOptions>(loadSavedVideoPrefs(projectObj));
-  useEffect(() => { livePresetRef.current = loadSavedVideoPrefs(projectObj); }, [projectObj?.id, JSON.stringify(projectObj?.videoPrefs ?? {})]);
+  useEffect(() => { livePresetRef.current = loadSavedVideoPrefs(projectObj);setMode(livePresetRef.current.inputMode); }, [projectObj?.id, JSON.stringify(projectObj?.videoPrefs ?? {})]);
   useEffect(() => { setBatchIds([]); setBatchMode(false); }, [projectObj?.id, episode]);
   useEffect(() => {
     if (!selection) return;
@@ -324,6 +328,9 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
       {segments.map((record, index) => {
         const segment = drafts[record.id] ?? record;
         const active = record.id === selection;
+        const copyKey=active?JSON.stringify([projectObj?.id,episode,record.id,segment.prompt,segment.assets,inputMode]):'';
+        const copy=sentCopy?.key===copyKey?sentCopy.text:undefined;
+        const outgoing=copy?{...segment,prompt:copy}:segment;
         const first = index === 0 || segments[index - 1].shot !== record.shot;
         const activeJobs = jobs.filter(job => job.spec.segment?.id === record.id && (job.state === 'running' || job.state === 'queued'));
         const running = activeJobs.length;
@@ -353,13 +360,14 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
               />
               <small>{segment.assets.length} 项已选资产{episode && projectObj?.canvasLinks?.[episode] ? ' · 目标画布：' + projectObj.canvasLinks[episode].canvasTitle : ''}</small>
               {canvasJob && <div className="feedback" role="status"><LoaderCircle size={13}/> {canvasJob.detail}</div>}
-              <VideoPresetBar project={projectObj} episode={episode ?? ''} serverId={activeCanvasRoute} onProject={onProject} onChange={next => { livePresetRef.current = next; }}/>
+              <CopyEditor segment={segment} assets={assets??[]} mode={inputMode??'multimodal'} config={config} scan={scan} copy={copy} apply={text=>setSentCopy(text?{key:copyKey,text}:undefined)}/>
+              <VideoPresetBar videoCount={assets?.filter(a=>a.kind==='video'&&segment.assets.includes(a.path)).length} project={projectObj} episode={episode ?? ''} serverId={activeCanvasRoute} onProject={onProject} onChange={next => { livePresetRef.current = next; setMode(next.inputMode); }}/>
               <div className="segment-compact-actions">
                 <button className="primary" data-video-action="submit" type="button" title="按当前生视频预设，在网页画布新开视频窗口并同步生成（不会篡改之前窗口）"
                   onClick={event => {
                     if(!event.isTrusted)return;
                     const snapshot = { ...livePresetRef.current,submit:true };
-                    if (onQuickGenerate) onQuickGenerate(segment, activeCanvasRoute, snapshot);
+                    if (onQuickGenerate) onQuickGenerate(outgoing, activeCanvasRoute, snapshot);
                     else onRun('canvas', activeCanvasRoute, segment);
                   }}>
                   <Play size={14}/>确认生成视频
@@ -371,7 +379,7 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
                       notify('请先在画布设置中关联本集画布');
                       onRun('canvas',activeCanvasRoute,segment);return;
                     }
-                    onQuickGenerate(segment,activeCanvasRoute,{...livePresetRef.current,submit:false});
+                    onQuickGenerate(outgoing,activeCanvasRoute,{...livePresetRef.current,submit:false});
                   }}><Cable size={14}/>建框连线</button>
                 <button type="button" title="查看画布资产连线、选择画布已有素材或切换绑定画布" onClick={() => onRun('canvas', activeCanvasRoute, segment)}>
                   <Cable size={14}/>画布设置

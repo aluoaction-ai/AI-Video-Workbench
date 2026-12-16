@@ -40,7 +40,7 @@ export function variants(base:Model,row:Record<string,any>,tools:McpTool[]):Mode
   const params=row.parameters??row.params??row.config;
   const marker=routes.map(key=>row[key]).find(value=>typeof value==='string')??row.regionName;
   const hint=typeof marker==='string'&&marker.trim()?marker.trim():
-    (base.name+' '+base.modelCode).match(/国内|海外|(?:^|[-_ .])(domestic|overseas|intl|global|cn)(?=$|[-_ .])/i)?.[0].replace(/^[-_ .]/,'');
+    (base.name+' '+base.modelCode).match(/国内|海外|(?:^|[@_ .-])(domestic|overseas|intl|global|cn)(?=$|[-_ .])/i)?.[0].replace(/^[@_ .-]/,'');
   const key=routes.find(k=>props?.[k]&&(params?.[k]!=null||row[k]!=null||row.regions||props[k].enum));
   const declared=regionValues(params?.region??row.regions??row.region);
   if(key){

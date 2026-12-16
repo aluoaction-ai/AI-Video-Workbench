@@ -446,15 +446,16 @@ export function extractNodeId(raw: unknown): { nodeId: string; mediaUrl: string 
 
 const SAFE_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024; // Keep single base64 JSON well below DramaTV /canvas-agent/mcp HTTP 413 limit
 
-export function hashLocalAsset(filePath: string, kind: 'image' | 'audio' | 'note'): { contentHash: string; data: Buffer; mime: string } {
+export function hashLocalAsset(filePath: string, kind: 'image' | 'audio' | 'video' | 'note'): { contentHash: string; data: Buffer; mime: string } {
   if (kind === 'note') throw new Error('文本备注不能直接作为媒体节点上传');
   const stat = fs.statSync(filePath);
-  const maxBytes = kind === 'audio' ? 100 * 1024 * 1024 : 50 * 1024 * 1024;
+  if(kind==='video'&&stat.size>110*1024*1024)throw Error('本地参考视频超过 110 MiB，Base64 编码会超过 MCP 150 MiB 请求限制，请在网页上传并从画布选用');
+  const maxBytes = kind==='video'?110*1024*1024:kind === 'audio' ? 100 * 1024 * 1024 : 50 * 1024 * 1024;
   if (!stat.isFile() || stat.size > maxBytes) throw new Error('素材文件无效或超出平台上传大小限制');
   const raw = fs.readFileSync(filePath);
   const contentHash = createHash('sha256').update(raw).digest('hex');
   let data: Buffer = raw;
-  let mime = mimeOf(filePath) || (kind === 'audio' ? 'audio/wav' : 'image/png');
+  let mime = mimeOf(filePath) || (kind==='video'?'video/mp4':kind === 'audio' ? 'audio/wav' : 'image/png');
   // In-memory high-quality JPEG transcode for oversized PNGs (>5MB) to avoid HTTP 413 Payload Too Large on MCP gateway (never touches disk file!)
   if (kind === 'image' && data.length > SAFE_IMAGE_UPLOAD_BYTES && typeof nativeImage?.createFromBuffer === 'function') {
     try {
@@ -483,11 +484,12 @@ export async function uploadAssetToDramaTv(
   filePath: string,
   assetPath: string,
   assetName: string,
-  kind: 'image' | 'audio' | 'note',
+  kind: 'image' | 'audio' | 'video' | 'note',
   signal?: AbortSignal,
   existingSession?: { client: any; tools: McpTool[] },
   precomputed?: { contentHash: string; data: Buffer; mime: string },
 ): Promise<CanvasReference> {
+  if(kind==='note')throw Error('文本不能上传为媒体');
   const { contentHash, data, mime } = precomputed ?? hashLocalAsset(filePath, kind);
   const cleanTitle = cleanCanvasAssetTitle(assetName);
   const sourceData = 'data:' + mime + ';base64,' + data.toString('base64');
@@ -498,7 +500,7 @@ export async function uploadAssetToDramaTv(
     const res = await callMcp(client, tools, 'import_media', {
       projectId: link.projectId,
       canvasId: link.canvasId,
-      mediaType: kind === 'audio' ? 'audio' : 'image',
+      mediaType: kind,
       sourceData,
       title: cleanTitle,
       idempotencyKey: 'wb-' + digest,
@@ -513,13 +515,14 @@ export async function uploadAssetToDramaTv(
   }
   const { nodeId, mediaUrl } = extractNodeId(uploaded);
   if (!nodeId) throw new Error('画布上传成功但未返回节点 ID：' + JSON.stringify(uploaded).slice(0, 200));
-  return { assetPath, id: nodeId, name: cleanTitle, link: mediaUrl || nodeId, canvasId: link.canvasId, mediaType: kind === 'audio' ? 'audio' : 'image', contentHash };
+  return { assetPath, id: nodeId, name: cleanTitle, link: mediaUrl || nodeId, canvasId: link.canvasId, mediaType: kind, contentHash };
 }
 
 export interface DramaTvCanvasAsset {
   id: string;
   title: string;
   type: string;
+  uploaded?: boolean;
   mediaType: 'image' | 'audio' | 'video';
   status: string;
   mediaUrl: string;
@@ -533,7 +536,7 @@ function parseCanvasAssetRows(rows: Record<string, any>[]): DramaTvCanvasAsset[]
     const id = String(row.id ?? row.canvasNodeId ?? row.nodeId ?? '').trim();
     if (!id || seen.has(id)) continue;
     const type = String(row.type ?? row.nodeType ?? '');
-    if (type === 'promptInput' || type === 'videoGenerator') continue;
+    if (type === 'promptInput' || (type === 'videoGenerator' && !row.isUploaded && !row.mediaUrl && !row.url)) continue;
     const mediaUrl = String(row.mediaUrl ?? row.url ?? '').trim();
     const status = String(row.status ?? '').trim();
     if (status && /^(FAILED|GENERATING|QUEUED|IDLE)$/i.test(status) && !mediaUrl) continue;
@@ -549,7 +552,7 @@ function parseCanvasAssetRows(rows: Record<string, any>[]): DramaTvCanvasAsset[]
       id,
       title: String(row.title ?? row.name ?? id).trim(),
       type,
-      mediaType,
+      mediaType, uploaded:row.isUploaded===true,
       status,
       mediaUrl,
       thumbnailUrl: String(row.thumbnailUrl ?? row.poster ?? '').trim(),
@@ -563,7 +566,7 @@ export async function findDramaTvCanvasAssetsByName(
   tools: McpTool[],
   link: CanvasLink,
   assetName: string,
-  kind: 'image' | 'audio',
+  kind: 'image' | 'audio' | 'video',
   signal?: AbortSignal,
 ): Promise<DramaTvCanvasAsset[]> {
   if (!tools.some(t => t.name === 'search_nodes')) return [];
@@ -585,7 +588,7 @@ export async function findDramaTvCanvasAssetsByName(
       throw new Error(String(raw.error?.message ?? raw.message ?? '查询画布已有素材失败'));
     }
     for (const item of parseCanvasAssetRows(arrayFrom(raw, ['nodes']))) {
-      const sameKind = kind === 'audio' ? item.mediaType === 'audio' : item.mediaType === 'image';
+      const sameKind = kind===item.mediaType && (kind!=='video'||item.uploaded);
       const titleMatch = normalizeAssetName(item.title) === targetNorm || (targetLoose.length >= 2 && looseAssetName(item.title) === targetLoose);
       if (sameKind && titleMatch) {
         if (!seen.has(item.id)) seen.set(item.id, item);
@@ -611,7 +614,7 @@ export async function ensureDramaTvAssetUploaded(opts: {
   filePath: string;
   assetPath: string;
   assetName: string;
-  kind: 'image' | 'audio';
+  kind: 'image' | 'audio' | 'video';
   forceReupload?: boolean;
   excludeNodeIds?: Set<string>;
   signal?: AbortSignal;
@@ -784,7 +787,7 @@ export async function ensureDramaTvAssetsBatchUploaded(opts: {
   projectId: string;
   episode: string;
   link: CanvasLink;
-  assets: { filePath: string; assetPath: string; assetName: string; kind: 'image' | 'audio' }[];
+  assets: { filePath: string; assetPath: string; assetName: string; kind: 'image' | 'audio' | 'video' }[];
   signal?: AbortSignal;
   session?: { client: any; tools: McpTool[] };
 }): Promise<{ project: Project; references: Map<string, CanvasReference>; uploadedCount: number; reusedCount: number }> {
@@ -793,6 +796,20 @@ export async function ensureDramaTvAssetsBatchUploaded(opts: {
   let uploadedCount = 0;
   let reusedCount = 0;
   if (!assets.length) return { project: projectGet(projectId), references, uploadedCount, reusedCount };
+  // Keep at most one video buffer live. Never build a multi-video base64 batch.
+  if(assets.length>1&&assets.some(a=>a.kind==='video')){
+    const other=assets.filter(a=>a.kind!=='video');
+    const combined=await ensureDramaTvAssetsBatchUploaded({...opts,assets:other});
+    for(const item of assets.filter(a=>a.kind==='video')){
+      if(combined.references.has(item.assetPath))continue;
+      signal?.throwIfAborted();
+      const result=await ensureDramaTvAssetUploaded({...opts,...item});
+      combined.project=result.project;
+      combined.references.set(item.assetPath,result.reference);
+      if(result.cached)combined.reusedCount++;else combined.uploadedCount++;
+    }
+    return combined;
+  }
   if (assets.length === 1) {
     const one = await ensureDramaTvAssetUploaded({ ...opts, ...assets[0] });
     references.set(assets[0].assetPath, one.reference);
@@ -808,7 +825,7 @@ export async function ensureDramaTvAssetsBatchUploaded(opts: {
     filePath: string;
     assetPath: string;
     assetName: string;
-    kind: 'image' | 'audio';
+    kind: 'image' | 'audio' | 'video';
     precomputed: { contentHash: string; data: Buffer; mime: string };
     hashKey: string;
     pathKey: string;
@@ -1011,7 +1028,7 @@ export async function ensureDramaTvAssetsBatchUploaded(opts: {
               items: chunk.map(g => {
                 const p = g[0];
                 return {
-                  mediaType: p.kind === 'audio' ? 'audio' : 'image',
+                  mediaType: p.kind,
                   sourceData: 'data:' + p.precomputed.mime + ';base64,' + p.precomputed.data.toString('base64'),
                   title: cleanCanvasAssetTitle(p.assetName),
                 };
@@ -1033,7 +1050,7 @@ export async function ensureDramaTvAssetsBatchUploaded(opts: {
                   name: cleanCanvasAssetTitle(member.assetName),
                   link: nodeId,
                   canvasId: link.canvasId,
-                  mediaType: member.kind === 'audio' ? 'audio' : 'image',
+                  mediaType: member.kind,
                   contentHash: member.precomputed.contentHash,
                 };
                 references.set(member.assetPath, ref);
@@ -1554,7 +1571,7 @@ export const dramaTvHandlers: Record<string, Handler> = {
     const byStrict = new Map<string, DramaTvCanvasAsset>();
     const byLoose = new Map<string, DramaTvCanvasAsset>();
     for (const item of remoteAssets) {
-      if (item.mediaType !== 'image' && item.mediaType !== 'audio') continue;
+      if (item.mediaType==='video'&&!item.uploaded)continue;
       const sk = item.mediaType + ':' + normalizeAssetName(item.title);
       const lk = item.mediaType + ':' + looseAssetName(item.title);
       if (sk && !byStrict.has(sk)) byStrict.set(sk, item);
@@ -1602,6 +1619,22 @@ export const dramaTvHandlers: Record<string, Handler> = {
       remoteCount: remoteAssets.length,
       project: updated,
     };
+  },
+  'dramatv:credits':async(local,episode,expectedServer,expectedProject)=>{
+    const p=projectGet(textPayload(local)), ep=episodeOf(p,textPayload(episode)).id;
+    const link=p.canvasLinks?.[ep];
+    if(!link||link.serverId!==expectedServer||link.projectId!==expectedProject)throw Error('请重新关联本集画布');
+    const server=getEnabledServer(link.serverId);
+    const signal=AbortSignal.timeout(12000);
+    return withMcp(server,async client=>{
+      const tools=await listMcp(client,signal);
+      if(!isDramaTvTools(tools)||!tools.some(t=>t.name==='inspect_canvas'))return null;
+      const result=decodeToolResult(await callMcp(client,tools,'inspect_canvas',{projectId:link.projectId,canvasId:link.canvasId},signal));
+      const project=result?.data?.project;
+      if(String(project?.id??project?.projectId)!==String(link.projectId))return null;
+      const balance=project.remainingCredits??project.creditBalance??project.remainingPoints??project.pointsBalance;
+      return typeof balance==='number'&&Number.isFinite(balance)?balance:null;
+    },{signal,bytes:1500000});
   },
   'dramatv:models': async (serverId, localProjectId, episodeId, modeRaw) => {
     const server = getEnabledServer(textPayload(serverId));
@@ -1665,7 +1698,7 @@ export const dramaTvHandlers: Record<string, Handler> = {
     const items = relPaths.flatMap(rel => {
       const asset = info.assets.find(a => a.path === rel);
       if (!asset || asset.kind === 'note') return [];
-      return [{ filePath: projectAssetPath(rootOf(project), rel), assetPath: rel, assetName: asset.name, kind: asset.kind as 'image' | 'audio' }];
+      return [{ filePath: projectAssetPath(rootOf(project), rel), assetPath: rel, assetName: asset.name, kind: asset.kind as 'image' | 'audio' | 'video' }];
     });
     const res = await ensureDramaTvAssetsBatchUploaded({ server, projectId: project.id, episode: ep, link, assets: items });
     return {

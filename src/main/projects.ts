@@ -13,7 +13,7 @@ import { parseOutput } from './engines';
 import { emit, objectPayload, openDialog, textPayload, type Handler } from './bridge';
 import { scheduleTask, type TaskRuntime } from './tasks';
 import { appendRule, promptRules, readRules, saveRules } from './project-rules';
-import { catalogFiles, canMount, fixedExclusion, insideRelative, isMappedExclusion, premiereFolder, referenceFolder, samplePattern, scriptPattern, scriptVariant, type TreeItem } from './project-catalog';
+import { catalogFiles, canMount, exportFolder, fixedExclusion, insideRelative, isMappedExclusion, premiereFolder, referenceFolder, samplePattern, scriptPattern, scriptVariant, type TreeItem } from './project-catalog';
 
 const projectData = () => managed(data, 'projects');
 const excluded = /^(node_modules|release|dist|build|__pycache__|desktop\.ini|thumbs\.db|\.git)$/i;
@@ -24,10 +24,11 @@ const assetPattern: Record<AssetRole, RegExp> = {
   prop: /道具|物件|物品|武器|法宝|信物|证件|手机|剑|瓶|杯|钥匙|props?|item|object|weapon/i,
   blocking: /站位|机位|走位|俯视|平面图|调度|構圖|构图|blocking|composition|layout|staging/i,
   keyframe: /关键帧|首帧|尾帧|静帧|截帧|分镜图|keyframe|first[-_ ]?frame|last[-_ ]?frame|still\d*|frame[-_ ]?\d+/i,
+  video: /^(视频|视频素材|动态参考|videos?)$/i,
   voice: /音色|配音|声线|声音|人声|台词|voice|audio|tts|dub/i,
 };
 const assetTypes = Object.keys(roles) as AssetRole[];
-const emptyAssets = (): AssetDirs => ({ character: [], scene: [], prop: [], blocking: [], keyframe: [], voice: [] });
+const emptyAssets = (): AssetDirs => ({ character: [], scene: [], prop: [], blocking: [], keyframe: [], voice: [], video: [] });
 const slash = (filename: string) => filename.split(path.sep).join('/');
 const natural = (a: string, b: string) => a.localeCompare(b, 'zh-CN', { numeric: true });
 const safeId = (id: string) => id.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[ .]+$/, '').slice(0, 60);
@@ -463,15 +464,16 @@ export async function episodeInfo(project: Project, episodeId: string, includeAs
       if(!restored.has(relative) && (ignoredAssets(relative,project.mapping.excludedDirs) || hard ||
         !scopeRoots.some(dir=>insideRelative(dir,relative))))return;
       const kindHint = kinds.get(relative);
-      if (kindHint && kindHint !== 'official_assets') return;
+      if (kindHint && kindHint !== 'official_assets' && !(kindHint==='ignored' && mimeOf(relative).startsWith('video/') && !project.mapping.fileOverrides?.[relative])) return;
     }
     const file = projectAssetPath(root, relative);
     if (assets.has(relative) || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return;
     const mime = mimeOf(file);
     const folders = relative.replaceAll('\\', '/').split('/').slice(0, -1).reverse();
+    if (mime.startsWith('video/') && (kinds.get(relative)==='exported_clips'||folders.some(part=>exportFolder.test(part)))) return;
     const folderRole = (['blocking', 'keyframe', 'voice', 'character', 'scene', 'prop'] as const)
       .find(role => folders.some(part => assetPattern[role].test(part)));
-    const kind = mime.startsWith('audio/') ? 'audio' : mime.startsWith('image/') ? 'image' :
+    const kind = mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : mime.startsWith('image/') ? 'image' :
       voiceNote.test(relative) && (suggested === 'voice' || folderRole === 'voice' || voiceMaterial.test(relative) || state?.roles[relative] === 'voice') ? 'note' : undefined;
     if (!kind) return;
     const label=path.posix.basename(relative);
@@ -480,7 +482,7 @@ export async function episodeInfo(project: Project, episodeId: string, includeAs
     const cleanName = stripAssetExtension(file);
     const normName = cleanName.normalize('NFKC').trim().toLowerCase();
     const filenameRole = (['blocking', 'keyframe', 'character', 'scene', 'prop'] as const).find(r => assetPattern[r].test(label));
-    const role=state?.roles[relative]??rememberedRoles.get(normName)??(kind!=='image'?'voice':
+    const role=kind==='video'?'video':state?.roles[relative]??rememberedRoles.get(normName)??(kind!=='image'?'voice':
       filenameRole==='blocking'||inferred==='blocking'?'blocking':
       filenameRole==='keyframe'||inferred==='keyframe'?'keyframe':
       entity?.role??project.classifiedAssets?.[episodeId]?.[relative]??inferred??filenameRole??'prop');
@@ -502,7 +504,7 @@ export async function episodeInfo(project: Project, episodeId: string, includeAs
         } catch { /* missing bound directory shows empty asset library */ }
       }
     } else {
-      for (const role of ['blocking', 'keyframe', 'voice', 'character', 'scene', 'prop'] as const) {
+      for (const role of ['blocking', 'keyframe', 'video', 'voice', 'character', 'scene', 'prop'] as const) {
         for (const dir of new Set([...(episode.assets[role] ?? []), ...(project.mapping.assets[role] ?? [])])) {
           const scope = projectAssetPath(root, dir);
           for (const item of tree(scope, 800, 7)) {

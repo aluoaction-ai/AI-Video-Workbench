@@ -1,3 +1,4 @@
+import {CreditPreview} from './credit-preview';
 import * as Popover from '@radix-ui/react-popover';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Maximize2, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
@@ -88,8 +89,8 @@ export function loadSavedVideoPrefs(project?: Project): VideoGenOptions {
 
 
 
-export function VideoPresetBar({ project, episode, serverId, onProject, onChange }: {
-  project?: Project;
+export function VideoPresetBar({ project, episode, serverId, onProject, onChange,videoCount }: {
+  project?: Project;videoCount?:number;
   episode: string;
   serverId: string;
   onProject?: (project: Project) => void;
@@ -270,5 +271,7 @@ export function VideoPresetBar({ project, episode, serverId, onProject, onChange
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+    {project&&valid&&selected&&<CreditPreview modelLabel={[selected.name,selected.region].filter(Boolean).join(' · ')} project={project} episode={episode} webUrl={catalog.data?.webUrl} videoCount={videoCount}
+      options={{...prefs,aspectRatio:activeAspect,resolution:activeRes,duration:activeDur}}/>}
   </div>;
 }

@@ -1,3 +1,5 @@
+import {promptLimit,videoPrompt} from '../video-copy';
+import {CreditPreview} from './credit-preview';
 import workbenchIcon from './art/workbench.png';
 import { Choice, Combo } from './combo';
 import { NewEpisode } from './new-episode';
@@ -630,6 +632,14 @@ function App() {
     }
     try {
       checkVideoChoice(project,episode,route,videoOptions);
+      if(link?.serverId===route){
+        const sources=segment.assets.flatMap(path=>{
+          const a=info?.assets.find(item=>item.path===path);
+          return !a||a.kind==='note'?[]:[{label:a.name,mediaType:a.kind}];
+        });
+        const size=videoPrompt(segment.prompt,sources,videoOptions.inputMode??'multimodal').length;
+        if(size>promptLimit)throw Error('超出 '+(size-promptLimit)+' 字，请先点「精简副本」或拆段。尚未发送。');
+      }
       await enqueue('canvas', route, segment, { videoOptions: { ...videoOptions, submit: videoOptions.submit!==false } });
       notify((videoOptions.submit===false?'已加入建框连线队列 · ':'已加入生成队列 · ') + (link?.canvasTitle ?? episode));
     } catch (error) { notify(message(error), true); }
@@ -719,6 +729,7 @@ function App() {
       <button className="toolbar-button" disabled={refreshing} title="零额度刷新本地文件夹结构与新增素材" onClick={() => void refreshProject()}><RefreshCw size={15}/>刷新目录</button>
       <button className="toolbar-button" onClick={() => setMapping(true)}><FolderOpen size={15}/>工程与资产绑定</button></>}
       <div className="top-spacer"/>
+      {project&&currentCanvasLink&&<CreditPreview key={project.id+':'+episode} project={project} episode={episode} webUrl={project.webUrls?.[episode]||activeCanvasServer?.webUrl}/>}
       <button className="icon-button" title="工作台使用指南与目录规范（？）" aria-label="工作台使用指南" onClick={() => setShowGuide(true)}><CircleHelp size={17}/></button>
       <button className="icon-button global-queue-trigger" data-running={count>0} title="查看全局任务队列" aria-label="查看全局任务队列" onClick={()=>setQueue(true)}><ListChecks size={16}/>{count>0&&<i className="rail-count" title={count+' 项运行中'}>{count}</i>}</button>
       <button className="toolbar-button" onClick={() => setTab('environment')}><Settings2 size={16}/>设置中心</button>
