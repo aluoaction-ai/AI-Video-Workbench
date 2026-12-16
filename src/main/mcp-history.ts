@@ -11,18 +11,18 @@ import { objectPayload, openDialog, textPayload, type Handler } from './bridge';
 import { callMcp, fillTemplate, listMcp, withMcp } from './mcp';
 import { archivedProjectQueryArgs, extractAccessFromMetadata, isDramaTvTools } from './dramatv-mcp';
 import { projectUpdate } from './projects';
-import { fetchRemoteMediaStream, previewMetrics, registerPreview, releasePreview } from './remote-preview';
+import { fetchRemoteMediaStream, previewMetrics, registerPreview, releasePreview, sameThumbnail } from './remote-preview';
 
 const maxMemory = 1_250_000, historyBytes = 4 * 1024 * 1024;
 type Links = { video?:string; image?:string; title?:string };
-type View = { server:string; touched:number; controller:AbortController; selection:string; links:Map<string,Links>; preview:string; thumbTokens:string[]; request?:AbortController };
+type View = { server:string; touched:number; controller:AbortController; selection:string; links:Map<string,Links>; preview:string; thumbTokens:Map<string,{id:string;url:string}>; request?:AbortController };
 const views = new Map<string,View>();
 const cache = new Map<string,{ value:RemotePage; bytes:number; expires:number }>();
 let memory = 0;
 function evict(key: string) { memory -= cache.get(key)?.bytes ?? 0; cache.delete(key); }
 function clearThumbs(view: View) {
-  for (const t of view.thumbTokens) releasePreview(t);
-  view.thumbTokens = [];
+  for (const t of view.thumbTokens.values()) releasePreview(t.id);
+  view.thumbTokens.clear();
 }
 function close(id: string) {
   const view = views.get(id);
@@ -205,13 +205,21 @@ async function read(view: View, request: unknown) {
     if (signal.aborted) throw new Error('历史读取已取消');
     if (payload.action === 'takes' && view.selection === selected) {
       view.links = links;
-      clearThumbs(view);
-      for (const row of page.rows.slice(0, 48)) {
+      const visible=page.rows.slice(0,48);
+      const images=new Map(visible.map(row=>[row.id,links.get(row.id)?.image]));
+      for(const [id,token] of view.thumbTokens){
+        const url=images.get(id);
+        if(!url||!sameThumbnail(token.id,url,server)){
+          releasePreview(token.id);
+          view.thumbTokens.delete(id);
+        }
+      }
+      for (const row of visible) {
         const imgUrl = links.get(row.id)?.image;
         if (!imgUrl) continue;
         try {
-          const tok = registerPreview(imgUrl, 'image', server);
-          view.thumbTokens.push(tok.id);
+          const tok = view.thumbTokens.get(row.id)??registerPreview(imgUrl, 'image', server);
+          view.thumbTokens.set(row.id,tok);
           row.thumbUrl = tok.url;
         } catch { /* ignore invalid thumbnail URL */ }
       }
@@ -229,7 +237,7 @@ export const historyHandlers: Record<string, Handler> = {
     const server = serverFor(textPayload(serverId));
     sweep(); while (views.size >= 4) close(views.keys().next().value!);
     const id = randomUUID();
-    views.set(id,{server:server.id,touched:Date.now(),controller:new AbortController(),selection:'',links:new Map(),preview:'',thumbTokens:[]});
+    views.set(id,{server:server.id,touched:Date.now(),controller:new AbortController(),selection:'',links:new Map(),preview:'',thumbTokens:new Map()});
     return id;
   },
   'history:read': (id,payload) => read(touch(id),payload),

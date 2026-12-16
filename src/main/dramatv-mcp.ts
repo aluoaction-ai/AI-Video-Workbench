@@ -1,3 +1,4 @@
+import {readDramaPage} from './drama-web';
 import { observeTools, variants, uniqueChoices } from './mcp-catalog';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1620,21 +1621,14 @@ export const dramaTvHandlers: Record<string, Handler> = {
       project: updated,
     };
   },
-  'dramatv:credits':async(local,episode,expectedServer,expectedProject)=>{
+  'dramatv:webPage':async(local,episode,expectedServer,expectedProject,expectedCanvas)=>{
     const p=projectGet(textPayload(local)), ep=episodeOf(p,textPayload(episode)).id;
     const link=p.canvasLinks?.[ep];
-    if(!link||link.serverId!==expectedServer||link.projectId!==expectedProject)throw Error('请重新关联本集画布');
+    if(!link||link.serverId!==expectedServer||link.projectId!==expectedProject||link.canvasId!==expectedCanvas)
+      throw Error('画布绑定已变化，请重新打开本集');
     const server=getEnabledServer(link.serverId);
-    const signal=AbortSignal.timeout(12000);
-    return withMcp(server,async client=>{
-      const tools=await listMcp(client,signal);
-      if(!isDramaTvTools(tools)||!tools.some(t=>t.name==='inspect_canvas'))return null;
-      const result=decodeToolResult(await callMcp(client,tools,'inspect_canvas',{projectId:link.projectId,canvasId:link.canvasId},signal));
-      const project=result?.data?.project;
-      if(String(project?.id??project?.projectId)!==String(link.projectId))return null;
-      const balance=project.remainingCredits??project.creditBalance??project.remainingPoints??project.pointsBalance;
-      return typeof balance==='number'&&Number.isFinite(balance)?balance:null;
-    },{signal,bytes:1500000});
+    if(!/^https:\/\/(?:www\.)?dramaly\.(com|cn)\//i.test(server.url))throw Error('网页同步仅支持 Dramaly 官方画布');
+    return readDramaPage(link.projectId,link.canvasId);
   },
   'dramatv:models': async (serverId, localProjectId, episodeId, modeRaw) => {
     const server = getEnabledServer(textPayload(serverId));

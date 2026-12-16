@@ -53,6 +53,7 @@ function VideoReview({value,onRemember}:{value:import('../shared').VideoConfirm;
     <div className="dialog-body video-review">
       <div className="video-review-title"><span><Clapperboard size={21}/></span><div><h3>{value.episode} · {value.count} 段视频</h3><small>{value.canvas}</small></div></div>
       <div className="video-review-sheet"><strong>{model}</strong><span>{value.settings}</span><small>{value.segments.join('　')}</small></div>
+      {/^seedance-2\.(?:5|0-fast)(?:-flash)?$/i.test(value.model)&&<small>当前为 MCP 默认线路，网页所选地区与报价仅供参考。需要指定地区时，请在网页操作。</small>}
       <p>将新建视频窗口并提交生成，可能消耗平台额度。只想准备提示词和素材，请取消并选择「建框连线」。</p>
       <label className="check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>下次不再弹出二次确认</label>
       <small>可在「设置中心 → 默认任务分工」重新开启。</small>

@@ -160,6 +160,10 @@ export interface Mapping { assets: AssetDirs; assetDir?: string; episodes: Episo
 export interface MappingCorrection {mapping:Mapping; added:string[]; removed:string[]; excluded:string[]; summary:string; revision:number; token:string; projectRule:string; scriptEntities?:ScriptEntities}
 export interface Segment { id: string; shot: number; part: number; title: string; prompt: string; assets: string[] }
 export type CanvasAccess = 'write' | 'readonly' | 'unknown';
+export interface DramaPage {
+  time:number; balance?:number; quote?:{min:number;max:number};
+  model?:string; region?:string; settings?:string; routes:{name:string;region:string}[];
+}
 export interface CanvasLink {
   serverId: string;
   projectId: number;

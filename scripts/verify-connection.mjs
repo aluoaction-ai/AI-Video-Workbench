@@ -11,7 +11,7 @@ const workspace=fs.realpathSync('.build-cache');
 const dir=fs.mkdtempSync(path.join(workspace,'connection-qa-'));
 const file=path.join(dir,'connection.cjs');
 process.env.PORTABLE_EXECUTABLE_DIR=dir;
-buildSync({stdin:{resolveDir:process.cwd(),contents:"export * from './src/main/mcp-config';export * from './src/main/mcp-oauth';export * from './src/main/mcp';export * from './src/main/read-only-tools';export * from './src/theme';export * from './src/main/release-info';export * from './src/main/remote-preview';"},external:['electron'],platform:'node',bundle:true,loader:{'.md':'text'},outfile:file});
+buildSync({stdin:{resolveDir:process.cwd(),contents:"export * from './src/main/mcp-config';export * from './src/main/mcp-oauth';export * from './src/main/mcp';export * from './src/main/read-only-tools';export * from './src/theme';export * from './src/main/release-info';export * from './src/main/remote-preview';export * from './src/main/drama-web';"},external:['electron'],platform:'node',bundle:true,loader:{'.md':'text'},outfile:file});
 const orig=Module._load;
 const store={isEncryptionAvailable:()=>true,encryptString:v=>Buffer.from(v),decryptString:b=>b.toString()};
 Module._load=(name,...rest)=>name==='electron'?{
@@ -27,6 +27,20 @@ assert.deepEqual(m.releaseInfo(versions,'2.3.8'),{tag:'v2.3.9',version:'2.3.9',n
 assert(!m.releaseInfo(versions,'2.3.9').newer);
 assert(m.releaseInfo([{tag_name:'v2.3.10-hotfix.1',prerelease:true,assets:[{name:'app.asar'}]},...versions],'2.3.9').manual);
 assert.throws(()=>m.releaseInfo([], '2.3.9'));
+const fresh=['2.3.10','2.3.9','1.0.0'].map(v=>({tag_name:'v'+v,assets:versions[0].assets}));
+assert.deepEqual(m.releaseInfo(fresh,'1.0.0',true),{tag:'v1.0.0',version:'1.0.0',newer:false,manual:false});
+assert(m.releaseInfo([...fresh,{...fresh[2],tag_name:'v1.0.1'}],'1.0.0',true).newer);
+const rows=['B123,456.78','M10|Seedance 2.5 Flash 国内','P12|9:16 · 480p · 30s','N21|84.5 ~ 99.92','G22'];
+const page=m.parsePage(rows);
+assert.equal(page.balance,123456.78);
+assert.deepEqual(page.quote,{min:84.5,max:99.92});
+assert.equal(page.region,'国内');assert.equal(page.model,'Seedance 2.5 Flash');
+assert.equal(m.parsePage([...rows,'B40']).balance,undefined);
+assert.equal(m.parsePage([...rows,'G29']).quote,undefined);
+assert.equal(m.parsePage(['B344','N1|99','N2|2']).quote,undefined);
+assert.equal(m.parsePage(['B12','Q12.4 ~ 13.4','G9']).quote.min,12.4);
+assert.equal(m.parsePage(['M4|Seedance 2.5 海外','P5|16:9 · 720p · 10s']).region,'海外');
+console.log('PASS: v1 update track, web budget, selected route, estimate ranges and ambiguity.');
 console.log('PASS: separate IP families, public CDN and private ranges, stable and manual update selection.');
 const grants={exchanges:0};
 const rpc=packet=>{

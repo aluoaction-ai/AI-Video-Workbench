@@ -22,6 +22,11 @@ for (const subnet of [['::',128],['::1',128],['fc00::',7],['fe80::',10],['ff00::
 const records = new Map<string,{ direct:boolean; url:string; kind:PreviewKind; origin:string; headers:Record<string,string>; controller:AbortController; active:number }>();
 let activeStreams = 0;
 export function previewMetrics() { return { tokens:records.size, streams:activeStreams }; }
+export function sameThumbnail(token:string, url:string, server:McpServer){
+  const old=records.get(token);
+  return old?.kind==='image' && old.url===url && old.origin===(server.url?new URL(server.url).origin:'') &&
+    old.direct===(server.network==='direct') && JSON.stringify(old.headers)===JSON.stringify(server.headers);
+}
 export function releasePreview(token: string) {
   records.get(token)?.controller.abort();
   records.delete(token);

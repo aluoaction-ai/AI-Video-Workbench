@@ -89,8 +89,8 @@ export function loadSavedVideoPrefs(project?: Project): VideoGenOptions {
 
 
 
-export function VideoPresetBar({ project, episode, serverId, onProject, onChange,videoCount }: {
-  project?: Project;videoCount?:number;
+export function VideoPresetBar({ project, episode, serverId, onProject, onChange }: {
+  project?: Project;
   episode: string;
   serverId: string;
   onProject?: (project: Project) => void;
@@ -271,7 +271,6 @@ export function VideoPresetBar({ project, episode, serverId, onProject, onChange
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
-    {project&&valid&&selected&&<CreditPreview modelLabel={[selected.name,selected.region].filter(Boolean).join(' · ')} project={project} episode={episode} webUrl={catalog.data?.webUrl} videoCount={videoCount}
-      options={{...prefs,aspectRatio:activeAspect,resolution:activeRes,duration:activeDur}}/>}
+    {project&&catalog.linked&&<CreditPreview forShot project={project} episode={episode} webUrl={catalog.data?.webUrl}/> }
   </div>;
 }

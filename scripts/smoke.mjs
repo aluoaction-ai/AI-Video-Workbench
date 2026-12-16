@@ -140,6 +140,9 @@ function rpc(input) {
     if(process.argv.includes('--video-sync')){
       const {name,arguments:args}=input.params;
       videoSyncCalls.push({name,args});
+      if(name==='search_nodes')return asText({ok:true,data:{items:Array.from({length:9},(_,i)=>({
+        id:'card'+i,title:'视频'+i,status:'SUCCESS',mediaUrl:origin+'/history.webm',thumbnailUrl:origin+'/history.png'
+      }))}});
       if(name==='list_models')return asText({ok:true,data:{items:regional?['cn','overseas'].map(region=>({modelCode:'seedance-2.5-'+region,modelName:'Seedance 2.5',region})):
         [{modelCode:'seedance-2.5',modelName:'Seedance 2.5',parameters:{duration:{allowed:[10]}}}]}});
       if(name==='generate_video'){
@@ -387,9 +390,12 @@ if(process.argv.includes('--connect-238'))console.log('Isolated paths',directory
 let entry=root;
 if(development&&process.argv.includes('--video-sync')){
   entry=path.join(directory,'qa.cjs');
-  await writeFile(entry,`const {app}=require('electron');
+  await writeFile(entry,`const {app,ipcMain}=require('electron');
+  const handle=ipcMain.handle.bind(ipcMain);
+  ipcMain.handle=(channel,fn)=>handle(channel,(event,op,...args)=>op==='dramatv:webPage'?
+    {time:Date.now(),balance:912,quote:{min:84,max:90},model:'Seedance 2.5',region:'国内',settings:'9:16 · 480p · 30s',routes:[{name:'Seedance 2.5',region:'国内'}]}:fn(event,op,...args));
   app.on('browser-window-created',(_,w)=>w.webContents.once('did-finish-load',()=>{
-    w.setPosition(-5000,-5000);w.showInactive();
+    w.webContents.setBackgroundThrottling(false);w.setPosition(-5000,-5000);w.showInactive();
     w.webContents.on('page-title-updated',(_,title)=>{
       if(title==='review-fixture')w.webContents.send('workbench:videoConfirm',{id:'fixture',model:'Seedance 2.5',count:1,episode:'EP01',canvas:'模拟画布',segments:['镜1'],settings:'9:16 · 480p · 30 秒'});
     });
@@ -1218,14 +1224,31 @@ try {
     await invoke('segment:save',p.id,'EP01',{...s,prompt:'隔离草稿，禁止实际提交',assets:[]});
     await evaluate('setTimeout(()=>window.close(),50);true');socket.close();await exited;
     child=startWorkbench();exited=once(child,'exit');await connect();
-    await waitFor(()=>evaluate("document.querySelector('.preset-model-combo')?.textContent.includes('海外待核') && !document.querySelector('.region-web')"),15000);
+    await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
+    await evaluate("document.dispatchEvent(new Event('visibilitychange'));true");
+    await waitFor(()=>evaluate("document.querySelector('.preset-model-combo')?.textContent.includes('网页国内') && !document.querySelector('.region-web')"),15000);
     await waitFor(()=>evaluate("document.querySelectorAll('.credit-chip').length===2 && document.querySelector('.asset-filters')?.textContent.includes('视频') && document.querySelector('.select-all-cat')?.textContent==='全选'"),7000);
     await evaluate("document.querySelector('[aria-label=积分预览]').click();true");
-    await waitFor(()=>evaluate("document.querySelector('.credit-card')?.textContent.includes('同参数单条消耗')"),3000);
-    await evaluate("document.querySelectorAll('.credit-card input').forEach((e,i)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,i?'84':'912');e.dispatchEvent(new Event('input',{bubbles:true}));});true");
-    await waitFor(()=>evaluate("document.querySelector('.credit-card')?.textContent.includes('828')"),3000);
-    await evaluate("document.querySelector('.credit-card .primary').click();true");
-    await waitFor(()=>evaluate("document.querySelector('[aria-label=项目余额]')?.textContent.includes('912')"),3000);
+    await waitFor(()=>evaluate("document.querySelector('.credit-card')?.textContent.includes('84 – 90') && !document.querySelector('.credit-card input')"),3000);
+    assert(await evaluate("document.querySelector('[aria-label=项目余额]')?.textContent.includes('912')"));
+    for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await waitFor(()=>evaluate("!document.querySelector('.credit-card')"),3000);
+    await waitFor(()=>evaluate("document.querySelectorAll('.website-clips .remote-clip-cover').length===9"),5000);
+    const stable=await evaluate(`(async()=>{
+      const list=document.querySelector('.website-clips');
+      const covers=Array.from(list.querySelectorAll('.remote-clip-cover'));
+      const before=list.style.cssText;
+      try{
+        for(const width of [339,341,340,345,348,332,320,275,360]){
+          list.style.cssText='flex:none;width:'+width+'px;height:'+(width%2?184:186)+'px';
+          await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+          if(!covers.every(el=>el.isConnected&&el.clientHeight>0)||list.scrollWidth>list.clientWidth+1)return false;
+        }
+        return true;
+      }finally{list.style.cssText=before;}
+    })()`);
+    assert(stable,'Thumbnails must remain mounted on both sides of scrollbar threshold');
+    console.log('PASS: stable thumbnail covers, web-only credit snapshot and domestic route.');
     await evaluate("document.querySelector('.video-copy-line button').click();true");
     await waitFor(()=>evaluate("!!document.querySelector('.copy-editor')"),3000);
     await evaluate("(()=>{const e=document.querySelector('.copy-editor');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'长'.repeat(10001));e.dispatchEvent(new Event('input',{bubbles:true}));})()");
@@ -1284,9 +1307,11 @@ try {
     assert.equal(grants.client,null);
     assert.equal(await invoke('mcp:health',server.id),8);
     const history=await invoke('history:open',server.id);
+    let previousCover;
     for(let i=0;i<2;i++){
       const page=await invoke('history:read',history,{action:'takes',projectId:'remote-project',episodeId:'remote-ep',force:true});
       assert.equal(page.rows[0].id,'remote-shot');
+      assert(page.rows[0].thumbUrl);if(i)assert.equal(page.rows[0].thumbUrl,previousCover);previousCover=page.rows[0].thumbUrl;
     }
     await invoke('config:save',{proxy:'http://127.0.0.1:1'});
     const token=await invoke('history:media',history,'remote-shot','video');

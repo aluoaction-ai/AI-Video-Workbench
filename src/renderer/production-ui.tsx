@@ -361,7 +361,7 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
               <small>{segment.assets.length} 项已选资产{episode && projectObj?.canvasLinks?.[episode] ? ' · 目标画布：' + projectObj.canvasLinks[episode].canvasTitle : ''}</small>
               {canvasJob && <div className="feedback" role="status"><LoaderCircle size={13}/> {canvasJob.detail}</div>}
               <CopyEditor segment={segment} assets={assets??[]} mode={inputMode??'multimodal'} config={config} scan={scan} copy={copy} apply={text=>setSentCopy(text?{key:copyKey,text}:undefined)}/>
-              <VideoPresetBar videoCount={assets?.filter(a=>a.kind==='video'&&segment.assets.includes(a.path)).length} project={projectObj} episode={episode ?? ''} serverId={activeCanvasRoute} onProject={onProject} onChange={next => { livePresetRef.current = next; setMode(next.inputMode); }}/>
+              <VideoPresetBar project={projectObj} episode={episode ?? ''} serverId={activeCanvasRoute} onProject={onProject} onChange={next => { livePresetRef.current = next; setMode(next.inputMode); }}/>
               <div className="segment-compact-actions">
                 <button className="primary" data-video-action="submit" type="button" title="按当前生视频预设，在网页画布新开视频窗口并同步生成（不会篡改之前窗口）"
                   onClick={event => {
@@ -396,6 +396,15 @@ export const Storyboard = memo(function Storyboard({ segments, selection, projec
     </div>
   </section>;
 });
+// Keep the cover mounted across width changes. A failed URL is retried only if it changes.
+function ClipCover({src,live,playable}:{src?:string;live:boolean;playable:boolean}){
+  const [failed,fail]=useState('');
+  return <span className="remote-clip-cover">
+    {src&&failed!==src?<img key={src} src={src} alt="" loading="lazy" decoding="async" onError={()=>fail(src)}/>:
+      live?<LoaderCircle size={16} className="spin"/>:<Film size={16}/>}
+    {playable&&<i className="clip-play-dot"><Play size={10} fill="currentColor"/></i>}
+  </span>;
+}
 function RefreshResult() { return <ArrowDownToLine size={13}/>; }
 
 function Media({ result, rate, loop, onAspect, deferred }: { deferred?:boolean; result: Result; rate: number; loop: boolean; onAspect?: (mode: 'portrait' | 'landscape' | 'square') => void }) {
@@ -469,20 +478,6 @@ export function Preview({ accessTick, scan, onMcp, config, project, episode, res
   const [videoAspect, setVideoAspect] = useState<'landscape' | 'portrait' | 'square'>('landscape');
   const [listLayout, setListLayout] = useState<'list' | 'grid'>(() => localStorage.getItem('previewListLayout') === 'grid' ? 'grid' : 'list');
   const setLayoutMode = (next: 'list' | 'grid') => { setListLayout(next); try { localStorage.setItem('previewListLayout', next); } catch { /* ignore */ } };
-  const remoteListRef = useRef<HTMLDivElement>(null);
-  const [compactClips, setCompactClips] = useState(false);
-  useEffect(() => {
-    const el = remoteListRef.current;
-    if (!el || source !== 'remote') return;
-    const updateSize = () => {
-      // Hide squished thumbnails when preview pane is squeezed narrow or short; show complete uncropped thumbnails when expanded!
-      setCompactClips(el.clientWidth < 340 || el.clientHeight < 185);
-    };
-    updateSize();
-    const ro = new ResizeObserver(updateSize);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [source, Boolean(linked), Boolean(remoteMedia)]);
   const [pickDownloadMode, setPickDownloadMode] = useState(false);
   const [pickedRemoteDownloadIds, setPickedRemoteDownloadIds] = useState<string[]>([]);
   const [pickedLocalDownloadIds, setPickedLocalDownloadIds] = useState<string[]>([]);
@@ -870,21 +865,16 @@ export function Preview({ accessTick, scan, onMcp, config, project, episode, res
               </button>
             </div>
           </div>}
-          <div ref={remoteListRef} className={'preview-takes-scroll ' + (compactClips ? 'layout-list is-compact' : (listLayout === 'grid' ? 'layout-grid' : 'layout-list'))} aria-label="网站本集全部片段">
+          <div className={'preview-takes-scroll website-clips layout-'+listLayout} aria-label="网站本集全部片段">
             {remoteRows.filter(row => !hiddenRemote.includes(row.id)).map(row => {
               const liveGen = row.state === '生成中' || row.state === '排队中';
               const failed = row.state === '生成失败';
               const checked = pickedRemoteDownloadIds.includes(row.id);
               const togglePick = () => setPickedRemoteDownloadIds(prev => prev.includes(row.id) ? prev.filter(x => x !== row.id) : [...prev, row.id]);
-              return <article className={'remote-clip-item ' + (!compactClips && listLayout === 'grid' ? 'as-card ' : 'as-row ') + (compactClips ? 'compact-text-only ' : '') + (remoteMedia?.id === row.id ? 'picked' : '')} key={row.id}>
+              return <article className={'remote-clip-item ' + (listLayout === 'grid' ? 'as-card ' : 'as-row ') + (remoteMedia?.id === row.id ? 'picked' : '')} key={row.id}>
                 {pickDownloadMode && row.video && <input type="checkbox" className="clip-pick-check" aria-label={'选择下载 ' + row.title} checked={checked} onChange={togglePick}/>}
                 <button className="remote-clip-main" onClick={() => pickDownloadMode ? (row.video && togglePick()) : void playRemote(row)} title={row.prompt || row.title}>
-                  {compactClips ? <span className="compact-clip-icon">
-                    {liveGen ? <LoaderCircle size={13} className="spin"/> : row.video ? <Play size={12} fill="currentColor"/> : <Film size={13}/>}
-                  </span> : <span className="remote-clip-cover">
-                    {row.thumbUrl ? <img src={row.thumbUrl} alt="" loading="lazy"/> : (liveGen ? <LoaderCircle size={16} className="spin"/> : <Film size={16}/>)}
-                    {row.video && <i className="clip-play-dot"><Play size={10} fill="currentColor"/></i>}
-                  </span>}
+                  <ClipCover src={row.thumbUrl} live={liveGen} playable={!!row.video}/>
                   <span className="remote-clip-info">
                     <strong>{row.title}</strong>
                     {row.state && <em className={liveGen ? 'is-live' : failed ? 'is-fail' : 'is-done'}>{row.state}</em>}

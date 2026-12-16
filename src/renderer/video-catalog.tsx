@@ -1,3 +1,4 @@
+import {useWebPage} from './credit-preview';
 import {useEffect,useState} from 'react';
 import {RefreshCw} from 'lucide-react';
 import {toast} from 'sonner';
@@ -81,34 +82,43 @@ export function useVideoCatalog(project:Project|undefined,episode:string,server:
     };
   },[key]);
   const state=cache.get(key)??empty;
-  return {...state,sync,linked:!!key};
+  return {...state,sync,linked:!!key,local:id,episode,link:key?link:undefined};
 }
 export function VideoModelSelect({catalog,models,value,onChange}:{
   catalog:ReturnType<typeof useVideoCatalog>;models:McpVideoModel[];value:string;onChange(value:string):void;
 }){
   const {linked,busy,error,data,sync}=catalog;
+  const web=useWebPage(catalog.local,catalog.episode,catalog.link);
   const selected=models.find(m=>modelKey(m)===value);
   const missing=linked&&data&&!selected;
   const when=data&&new Date(data.summary.checkedAt).toLocaleTimeString('zh-CN');
-  const single=(m:McpVideoModel)=>!!data&&!m.region&&/^seedance-2\.5(?:-flash)?$/i.test(m.modelCode)&&
+  const normalize=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
+  const webRegion=(m:McpVideoModel)=>web.page?.model&&normalize(web.page.model)===normalize(m.name)?web.page.region:undefined;
+  const single=(m:McpVideoModel)=>!!data&&!m.region&&/^(?:seedance-2\.5(?:-flash)?|seedance-2\.0-fast)$/i.test(m.modelCode)&&
     !models.some(v=>v.region&&v.modelCode.split('@')[0]===m.modelCode);
-  const label=(m:McpVideoModel)=>m.name+(single(m)?' · 海外待核':m.region&&!m.name.includes(m.region)?' · '+m.region:'');
+  const label=(m:McpVideoModel)=>m.name+(single(m)?' · MCP 默认'+(webRegion(m)?' / 网页'+webRegion(m):''):m.region&&!m.name.includes(m.region)?' · '+m.region:'');
   const details=error|| (data?'同步于 '+when+' · '+data.summary.names.length+' 个工具 · '+models.length+' 个模型选项':'同步 MCP 视频模型');
   return <div className="video-model-source">
     <Combo className="preset-model-combo" aria-label="生视频模型" value={value} onValueChange={onChange}
-      onOpenChange={open=>{if(open)void sync(30000);}} disabled={linked&&!data}
+      onOpenChange={open=>{if(open){void sync(30000);void web.sync(3500);}}} disabled={linked&&!data}
       triggerText={linked&&!data?(busy?'同步模型中…':'模型目录不可用'):selected?label(selected):'请重选模型'}>
       {models.flatMap(m=>{
-        const region=single(m)?'默认 · 海外待核':m.region;
+        const region=single(m)?'MCP 默认':m.region;
         const option=<Choice key={modelKey(m)} value={modelKey(m)} disabled={!!m.unavailable}>
           <span className="model-route">{m.name}{region&&<b>{region}</b>}<small>{m.unavailable?'不可用':m.durationRange?m.durationRange+'s':''}</small></span>
         </Choice>;
-        return single(m)?[option,<Choice key={'web:'+m.modelCode} value={'web:'+m.modelCode} disabled>
-          <span className="model-route">{m.name}<b>国内</b><small>仅网页</small></span>
-        </Choice>]:[option];
+        if(!single(m))return [option];
+        const observed=web.page?.routes.filter(v=>normalize(v.name)===normalize(m.name)).map(v=>v.region)??[];
+        const regions=new Set(['海外','国内',...observed]);
+        return [option,...Array.from(regions,region=>
+          <Choice key={'web:'+m.modelCode+region} value={'web:'+m.modelCode+region} disabled>
+            <span className="model-route" data-web-active={webRegion(m)===region}>{m.name}<b>{region}</b>
+              <small>{webRegion(m)===region?'网页当前':observed.includes(region)?'网页可选':'网页选择'}</small>
+            </span>
+          </Choice>)];
       })}
     </Combo>
-    {linked&&<button type="button" className="icon-button" disabled={busy} onClick={()=>void sync()} title={details} aria-label="同步模型与 MCP 工具"><RefreshCw size={13} className={busy?'animate-spin':''}/></button>}
+    {linked&&<button type="button" className="icon-button" disabled={busy} onClick={()=>{void sync();void web.sync();}} title={details} aria-label="同步模型与 MCP 工具"><RefreshCw size={13} className={busy?'animate-spin':''}/></button>}
     {(error||selected?.unavailable||missing)&&<small role="alert">{error||selected?.unavailable||'原模型或线路已变化，请重选'}</small>}
   </div>;
 }

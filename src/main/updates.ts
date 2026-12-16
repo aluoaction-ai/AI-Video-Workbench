@@ -102,7 +102,7 @@ async function check(instance:NsisUpdater):Promise<UpdateStatus> {
         await response.body?.cancel();
         return state('error',problem(new Error('HTTP '+response.status)));
       }
-      const release = releaseInfo(await response.json(),app.getVersion());
+      const release = releaseInfo(await response.json(),app.getVersion(),activeRepo===DEFAULT_UPDATE_REPO);
       selectedTag=release.tag;
       const via=direct?' · 已改用直连':'';
       const checkedAt=Date.now();

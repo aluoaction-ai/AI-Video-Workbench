@@ -410,7 +410,8 @@
 .preview-layout-switch button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-strong); }
 .preview-takes-scroll { flex: 1 1 0; min-height: 92px; overflow-y: auto; padding-right: 2px; }
 .preview-takes-scroll.layout-list { display: flex; flex-direction: column; gap: 5px; }
-.preview-takes-scroll.layout-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
+.website-clips { scrollbar-gutter: stable; overflow-anchor:none; container: takes / inline-size; }
+.preview-takes-scroll.layout-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,max(130px,48%)),1fr)); gap: 8px; align-content: start; }
 .remote-clip-item {
   flex: 0 0 auto;
   border: 1px solid var(--line); border-radius: 9px; background: var(--raised); overflow: hidden;
@@ -420,12 +421,8 @@
 .remote-clip-item:hover { border-color: var(--line-highlight); }
 .remote-clip-item.picked { border-color: var(--accent-strong); background: color-mix(in srgb, var(--accent-soft) 55%, var(--raised)); }
 .remote-clip-item.as-row { display: flex; align-items: center; gap: 6px; padding: 5px 7px; }
-.remote-clip-item.as-row.compact-text-only { padding: 4px 7px; min-height: 32px; border-radius: 7px; }
-.remote-clip-item.as-row.compact-text-only .remote-clip-info { flex-direction: row; align-items: center; gap: 6px; }
-.remote-clip-item.as-row.compact-text-only .remote-clip-info em { flex: none; font-size: 10.5px; }
-.compact-clip-icon { flex: none; width: 18px; height: 18px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent-strong); }
 .remote-clip-item.as-row .remote-clip-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; padding: 0; border: 0; background: transparent !important; }
-.remote-clip-item.as-row .remote-clip-cover { flex: 0 0 92px; height: 64px; }
+.remote-clip-item.as-row .remote-clip-cover { flex: 0 0 clamp(44px,22cqi,92px); height: clamp(42px,16cqi,64px); }
 .remote-clip-item.as-row .remote-clip-actions { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .remote-clip-item.as-card { position: relative; display: flex; flex-direction: column; }
 .remote-clip-item.as-card .remote-clip-main { display: flex; flex-direction: column; text-align: left; padding: 0; border: 0; background: transparent !important; width: 100%; }
@@ -1021,7 +1018,16 @@
 .credit-card{width:min(318px,90vw);display:grid;gap:11px;font-size:12px;color:var(--text);background:var(--panel);padding:16px;border-radius:14px;box-shadow:0 12px 42px #14121a26;border:1px solid var(--line);z-index:1400}
 .credit-card header,.credit-card label{display:flex;gap:10px;align-items:center;justify-content:space-between}
 .credit-card strong{font-size:19px;font-variant-numeric:tabular-nums}
-.credit-card input{width:128px;min-width:0;text-align:right}
+.model-route[data-web-active=true]{color:var(--accent-strong);opacity:1}
+.combo-option[data-disabled]:has(.model-route[data-web-active=true]){opacity:1}
+.credit-card .ledger{align-items:start;flex-direction:column;gap:5px}
+.credit-card .ledger strong{font-variant-numeric:tabular-nums;font-size:18px}
+.preset-bar .credit-chip{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.studio-shell .preset-bar .credit-chip:has(b){flex:1 0 100%;border:none;background:color-mix(in srgb,var(--accent) 6%,transparent);color:var(--muted);padding:5px 10px;font-size:11px;justify-content:flex-start}
+.preset-bar .credit-chip b{margin-left:auto;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.studio-shell .preset-bar .credit-chip:has(b) span{display:inline}
+.preset-bar .credit-chip:has(b)::after{content:'›';margin-left:5px;color:var(--muted)}
+.website-clips .remote-clip-cover{contain:paint}
 .credit-card small{line-height:1.65;white-space:normal}
 .credit-card .ledger{border-top:1px solid var(--line);padding-top:10px}
 @media(max-width:1150px){.topbar .credit-chip span{display:none}}

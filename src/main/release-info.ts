@@ -1,11 +1,13 @@
 type Release = { tag_name?:string; draft?:boolean; prerelease?:boolean; assets?:{name?:string}[] };
-export function releaseInfo(data:unknown, installed:string) {
+export function releaseInfo(data:unknown, installed:string, reset=false) {
   if(!Array.isArray(data)) throw Error('GitHub 未返回发行列表');
   const releases = (data as Release[]).flatMap(item => {
     const tag = item?.tag_name;
     if (!tag || item.draft || !Array.isArray(item.assets)) return [];
     const match = /^v?(\d{1,8}\.\d{1,8}\.\d{1,8})(-hotfix\.\d+)?$/.exec(tag);
     if (!match) return [];
+    // Tags from the pre-1.0 rollout remain downloadable for rollback only.
+    if(reset && /^2\.3\.(?:[5-9]|10)$/.test(match[1]))return [];
     const has=(name:string)=>item.assets!.some(a=>a.name===name);
     const setup = !item.prerelease && !match[2] && has('latest.yml') && item.assets.some(a=>a.name?.endsWith('.exe'));
     // Explicit ASAR-only maintenance releases are manual. Never install a prerelease as NSIS.
