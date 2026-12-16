@@ -1,0 +1,1603 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dawn-dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 视频工作台（AI Video Workbench）— DramaTV 画布 MCP × 多引擎出词 × 本地资产协同</title>
+  <meta name="description" content="AI 视频工作台是面向 AI 短剧与 AI 视频创作者的 Windows 开源桌面一体化工作台：打通 DramaTV / Dramaly 画布 MCP、Codex / Antigravity CLI 与 14 家主流 API，以及本地短剧工程与 7 类素材库，实现智能体出词、原文建框连线、批量并发生成与零额度实时审片下载。" />
+  <meta property="og:title" content="AI 视频工作台（AI Video Workbench）v1.0.1" />
+  <meta property="og:description" content="把 DramaTV 画布 MCP、Codex / Antigravity CLI 与本地素材库连成一体的 Windows 开源桌面工作台。" />
+  <meta property="og:image" content="https://aluoaction-ai.github.io/AI-Video-Workbench/workbench.png" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="favicon.ico" />
+  <style>
+    :root,
+    [data-theme="dawn-dark"] {
+      --bg: #0e0b14;
+      --bg-elev: #171322;
+      --bg-card: #1d1829;
+      --bg-soft: #262036;
+      --bg-glass: rgba(14, 11, 20, 0.78);
+      --line: rgba(244, 214, 224, 0.11);
+      --line-strong: rgba(244, 214, 224, 0.22);
+      --text: #f7f1fa;
+      --muted: #b8abc7;
+      --accent: #ff5678;
+      --accent-2: #ff9c4a;
+      --accent-soft: rgba(255, 86, 120, 0.14);
+      --accent-ink: #ffffff;
+      --ok: #46d39a;
+      --ok-soft: rgba(70, 211, 154, 0.14);
+      --warn: #f8be56;
+      --warn-soft: rgba(248, 190, 86, 0.14);
+      --glow-a: rgba(255, 68, 114, 0.18);
+      --glow-b: rgba(255, 160, 74, 0.14);
+      --shadow: 0 24px 70px rgba(4, 2, 10, 0.55);
+      --shadow-sm: 0 10px 30px rgba(4, 2, 10, 0.35);
+      --code-bg: #110d19;
+    }
+
+    [data-theme="dawn-light"] {
+      --bg: #f4ecea;
+      --bg-elev: #fbf5f0;
+      --bg-card: #fffaf7;
+      --bg-soft: #f2e7e4;
+      --bg-glass: rgba(251, 245, 240, 0.84);
+      --line: rgba(68, 46, 62, 0.11);
+      --line-strong: rgba(68, 46, 62, 0.22);
+      --text: #2e2230;
+      --muted: #655568;
+      --accent: #b2385f;
+      --accent-2: #d66a3c;
+      --accent-soft: rgba(178, 56, 95, 0.11);
+      --accent-ink: #ffffff;
+      --ok: #1b8a5a;
+      --ok-soft: rgba(27, 138, 90, 0.12);
+      --warn: #b4690e;
+      --warn-soft: rgba(180, 105, 14, 0.12);
+      --glow-a: rgba(224, 92, 128, 0.15);
+      --glow-b: rgba(232, 146, 84, 0.14);
+      --shadow: 0 22px 60px rgba(72, 42, 56, 0.13);
+      --shadow-sm: 0 8px 24px rgba(72, 42, 56, 0.08);
+      --code-bg: #f3e9e7;
+    }
+
+    [data-theme="forest-light"] {
+      --bg: #e8eee3;
+      --bg-elev: #f6f8f0;
+      --bg-card: #fcfdf8;
+      --bg-soft: #e9f0e4;
+      --bg-glass: rgba(246, 248, 240, 0.85);
+      --line: rgba(37, 53, 46, 0.11);
+      --line-strong: rgba(37, 53, 46, 0.22);
+      --text: #22322b;
+      --muted: #4b6054;
+      --accent: #2c6e4f;
+      --accent-2: #52946a;
+      --accent-soft: rgba(44, 110, 79, 0.12);
+      --accent-ink: #ffffff;
+      --ok: #1d7f55;
+      --ok-soft: rgba(29, 127, 85, 0.13);
+      --warn: #a66a16;
+      --warn-soft: rgba(166, 106, 22, 0.12);
+      --glow-a: rgba(54, 126, 91, 0.14);
+      --glow-b: rgba(164, 198, 120, 0.16);
+      --shadow: 0 22px 60px rgba(28, 52, 40, 0.12);
+      --shadow-sm: 0 8px 24px rgba(28, 52, 40, 0.08);
+      --code-bg: #edf2e8;
+    }
+
+    [data-theme="sand-dark"] {
+      --bg: #161310;
+      --bg-elev: #211d19;
+      --bg-card: #29241f;
+      --bg-soft: #342e27;
+      --bg-glass: rgba(22, 19, 16, 0.82);
+      --line: rgba(251, 241, 214, 0.11);
+      --line-strong: rgba(251, 241, 214, 0.22);
+      --text: #fbf1d6;
+      --muted: #ccbda4;
+      --accent: #f09044;
+      --accent-2: #ffbd69;
+      --accent-soft: rgba(240, 144, 68, 0.15);
+      --accent-ink: #241305;
+      --ok: #78cc86;
+      --ok-soft: rgba(120, 204, 134, 0.14);
+      --warn: #f8c663;
+      --warn-soft: rgba(248, 198, 99, 0.14);
+      --glow-a: rgba(240, 144, 68, 0.18);
+      --glow-b: rgba(220, 88, 72, 0.13);
+      --shadow: 0 24px 70px rgba(0, 0, 0, 0.56);
+      --shadow-sm: 0 10px 28px rgba(0, 0, 0, 0.34);
+      --code-bg: #1a1613;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "PingFang SC", "Microsoft YaHei UI", "HarmonyOS Sans SC", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    code, pre, .mono {
+      font-family: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+    }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+
+    .ambient {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+      background:
+        radial-gradient(640px 420px at 14% 6%, var(--glow-a), transparent 70%),
+        radial-gradient(580px 380px at 86% 10%, var(--glow-b), transparent 72%),
+        radial-gradient(720px 460px at 50% 62%, var(--glow-a), transparent 78%);
+    }
+
+    .container {
+      width: min(1160px, calc(100% - 32px));
+      margin: 0 auto;
+    }
+
+    /* Navbar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: var(--bg-glass);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav-inner {
+      height: 66px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    }
+    .brand small {
+      display: inline-block;
+      margin-left: 4px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 600;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--line-strong);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .nav-links a:hover { color: var(--text); }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .theme-pills {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--bg-elev);
+      gap: 2px;
+    }
+    .theme-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      border: 2px solid transparent;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      background: transparent;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .theme-dot:hover { transform: scale(1.08); }
+    .theme-dot[aria-pressed="true"] { border-color: var(--text); }
+    .theme-dot i {
+      width: 13px;
+      height: 13px;
+      border-radius: 999px;
+      display: block;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-card);
+      color: var(--text);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover {
+      transform: translateY(-1px);
+      border-color: var(--accent);
+      box-shadow: var(--shadow-sm);
+    }
+    .btn-primary {
+      border: none;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: var(--accent-ink);
+      box-shadow: 0 10px 28px rgba(255, 78, 114, 0.28);
+    }
+    .btn-primary:hover {
+      box-shadow: 0 14px 36px rgba(255, 78, 114, 0.38);
+      filter: brightness(1.04);
+    }
+    .btn-lg {
+      padding: 14px 24px;
+      font-size: 15px;
+      border-radius: 14px;
+    }
+    .btn-sm {
+      padding: 7px 13px;
+      font-size: 13px;
+      border-radius: 10px;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 68px 0 42px;
+      text-align: center;
+    }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--line-strong);
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 22px;
+    }
+    .hero-badge .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--ok);
+      box-shadow: 0 0 0 4px var(--ok-soft);
+    }
+    .hero h1 {
+      margin: 0 auto 18px;
+      max-width: 900px;
+      font-size: clamp(32px, 5vw, 54px);
+      line-height: 1.18;
+      letter-spacing: -0.025em;
+      font-weight: 800;
+    }
+    .grad-text {
+      background: linear-gradient(120deg, var(--accent), var(--accent-2));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .hero-sub {
+      margin: 0 auto 30px;
+      max-width: 740px;
+      font-size: clamp(15px, 1.8vw, 18px);
+      color: var(--muted);
+    }
+    .hero-cta {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+    .hero-meta {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px 22px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .hero-meta span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Section scaffold */
+    section.block {
+      padding: 58px 0;
+    }
+    .sec-head {
+      text-align: center;
+      max-width: 700px;
+      margin: 0 auto 34px;
+    }
+    .sec-kicker {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .sec-head h2 {
+      margin: 0 0 10px;
+      font-size: clamp(24px, 3.2vw, 34px);
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+    .sec-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    /* Interactive 3-Pane Studio Showcase */
+    .workflow-tabs {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .wf-tab {
+      padding: 8px 15px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--bg-elev);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      transition: all 0.16s ease;
+    }
+    .wf-tab:hover { color: var(--text); border-color: var(--line-strong); }
+    .wf-tab[aria-selected="true"] {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .studio-window {
+      background: var(--bg-elev);
+      border: 1px solid var(--line-strong);
+      border-radius: 20px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .studio-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg-card);
+      font-size: 12px;
+      flex-wrap: wrap;
+    }
+    .studio-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+    }
+    .studio-brand img { width: 20px; height: 20px; border-radius: 5px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 8px;
+      background: var(--bg-soft);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11.5px;
+    }
+    .pill.ok { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
+    .pill.accent { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+
+    .studio-grid {
+      display: grid;
+      grid-template-columns: 1.02fr 1.25fr 1.1fr;
+      gap: 12px;
+      padding: 12px;
+    }
+    .pane {
+      background: var(--bg-card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+    .pane.active-pane {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent), 0 14px 36px rgba(255, 86, 120, 0.14);
+    }
+    .pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+    }
+    .asset-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .asset-card {
+      background: var(--bg-soft);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px;
+      font-size: 11.5px;
+    }
+    .asset-card.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .asset-thumb {
+      height: 44px;
+      border-radius: 7px;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      padding: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .t-char { background: linear-gradient(135deg, #61356d, #c94e76); }
+    .t-scene { background: linear-gradient(135deg, #254a57, #3e8780); }
+    .t-voice { background: linear-gradient(135deg, #5d4024, #b77738); }
+    .t-video { background: linear-gradient(135deg, #2b386b, #6164c9); }
+    .cloud-dot {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: rgba(20, 180, 118, 0.9);
+      color: #fff;
+      font-size: 9.5px;
+    }
+
+    .prompt-box {
+      background: var(--bg-soft);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 12px;
+      line-height: 1.7;
+    }
+    .mention-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 7px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      border: 1px solid var(--line-strong);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 600;
+      margin: 0 2px;
+    }
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .mock-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: auto;
+    }
+    .mock-btn {
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-soft);
+    }
+    .mock-btn.primary {
+      border: none;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: var(--accent-ink);
+    }
+
+    .chat-bubble {
+      background: var(--bg-soft);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .clip-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: 9px;
+      background: var(--bg-soft);
+      border: 1px solid var(--line);
+      font-size: 11.5px;
+    }
+
+    .studio-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 16px;
+      border-top: 1px solid var(--line);
+      background: var(--bg-card);
+      font-size: 11.5px;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+    .studio-callout {
+      margin-top: 14px;
+      padding: 13px 18px;
+      border-radius: 14px;
+      background: var(--bg-card);
+      border: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      font-size: 14px;
+      flex-wrap: wrap;
+    }
+    .studio-callout strong { color: var(--accent); }
+
+    /* Before vs After */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card-highlight {
+      border-color: var(--accent);
+      background: linear-gradient(180deg, var(--accent-soft), var(--bg-card) 42%);
+    }
+    .compare-list {
+      list-style: none;
+      margin: 14px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 11px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .compare-list li {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .compare-list strong { color: var(--text); }
+
+    /* Feature Bento */
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .feat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .feat-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--line-strong);
+    }
+    .feat-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .feat-card h3 {
+      margin: 0;
+      font-size: 17px;
+      line-height: 1.35;
+    }
+    .feat-card p {
+      margin: 0;
+      font-size: 13.8px;
+      color: var(--muted);
+    }
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: auto;
+      padding-top: 6px;
+    }
+    .tag {
+      font-size: 11.5px;
+      padding: 3px 8px;
+      border-radius: 7px;
+      background: var(--bg-soft);
+      border: 1px solid var(--line);
+      color: var(--muted);
+    }
+
+    /* Quickstart */
+    .qs-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 0.95fr;
+      gap: 20px;
+      align-items: start;
+    }
+    .step-list {
+      display: grid;
+      gap: 12px;
+    }
+    .step-item {
+      display: grid;
+      grid-template-columns: 36px 1fr;
+      gap: 14px;
+      padding: 16px 18px;
+      border-radius: 14px;
+      background: var(--bg-card);
+      border: 1px solid var(--line);
+    }
+    .step-num {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: var(--accent-ink);
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+    }
+    .step-item h4 { margin: 0 0 4px; font-size: 15px; }
+    .step-item p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .code-box {
+      background: var(--code-bg);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px;
+      font-size: 12.5px;
+      line-height: 1.7;
+      overflow-x: auto;
+      margin: 12px 0 0;
+      color: var(--text);
+    }
+
+    /* Releases & Download */
+    .release-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 20px;
+    }
+    .rel-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .rel-title { margin: 0 0 4px; font-size: 20px; }
+    .rel-bullets {
+      margin: 0 0 18px;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 14px;
+      display: grid;
+      gap: 8px;
+    }
+    .rel-bullets strong { color: var(--text); }
+    .dl-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .hash-details {
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .hash-details summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--text);
+      user-select: none;
+    }
+    .hash-row {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--code-bg);
+      border: 1px solid var(--line);
+      font-size: 11.5px;
+      word-break: break-all;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .notice-box {
+      margin-top: 20px;
+      padding: 16px 20px;
+      border-radius: 14px;
+      background: var(--warn-soft);
+      border: 1px solid var(--line-strong);
+      font-size: 13.5px;
+      color: var(--text);
+    }
+
+    /* Table & FAQ */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--bg-card);
+      margin-bottom: 24px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.8px;
+    }
+    th, td {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+    }
+    tr:last-child td { border-bottom: none; }
+    th {
+      background: var(--bg-soft);
+      font-weight: 700;
+      font-size: 13px;
+    }
+    td:nth-child(2) { white-space: nowrap; font-weight: 600; }
+
+    .faq-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    details.faq {
+      background: var(--bg-card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+    details.faq summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 14.5px;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    details.faq summary::-webkit-details-marker { display: none; }
+    details.faq summary::after {
+      content: "+";
+      font-size: 18px;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    details.faq[open] summary::after { content: "−"; }
+    details.faq p {
+      margin: 10px 0 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 30px;
+      border-top: 1px solid var(--line);
+      background: var(--bg-elev);
+      padding: 36px 0 44px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .foot-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 18px;
+    }
+    .foot-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+    }
+    .foot-links a:hover { color: var(--text); }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 90;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      font-size: 13px;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 960px) {
+      .nav-links { display: none; }
+      .studio-grid,
+      .feature-grid,
+      .compare-grid,
+      .qs-grid,
+      .release-grid,
+      .faq-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    @media (max-width: 560px) {
+      .hero { padding-top: 46px; }
+      .brand small, .theme-pills { display: none; }
+      .btn-lg { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <img src="workbench.png" alt="AI 视频工作台图标" />
+        <span>AI 视频工作台</span>
+        <small id="nav-ver">v1.0.1</small>
+      </a>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#preview">界面工作流</a>
+        <a href="#features">六大核心能力</a>
+        <a href="#quickstart">5 分钟上手</a>
+        <a href="#download">版本下载</a>
+        <a href="#faq">能力边界 & FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <div class="theme-pills" role="group" aria-label="切换页面配色主题（同步工作台内置皮肤）">
+          <button type="button" class="theme-dot" data-set-theme="dawn-dark" aria-pressed="true" title="暗夜玫瑰（默认）"><i style="background:linear-gradient(135deg,#24172f,#ff5678)"></i></button>
+          <button type="button" class="theme-dot" data-set-theme="dawn-light" aria-pressed="false" title="晨雾玫瑰（日间）"><i style="background:linear-gradient(135deg,#faf4ed,#b2385f)"></i></button>
+          <button type="button" class="theme-dot" data-set-theme="forest-light" aria-pressed="false" title="雨后松林（日间）"><i style="background:linear-gradient(135deg,#edf2e8,#2c6e4f)"></i></button>
+          <button type="button" class="theme-dot" data-set-theme="sand-dark" aria-pressed="false" title="暖砂琥珀（暗夜）"><i style="background:linear-gradient(135deg,#2b241d,#f09044)"></i></button>
+        </div>
+        <a class="btn btn-sm" href="https://github.com/aluoaction-ai/AI-Video-Workbench" target="_blank" rel="noopener">GitHub</a>
+        <a class="btn btn-primary btn-sm" id="nav-dl" href="https://github.com/aluoaction-ai/AI-Video-Workbench/releases/download/v1.0.1/AI-Video-Workbench-Setup-1.0.1-x64.exe">立即下载</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero container">
+      <div class="hero-badge">
+        <span class="dot"></span>
+        <span id="hero-badge-text">v1.0.1 正式版已发布 · Windows x64 · MIT 开源免费</span>
+      </div>
+      <h1>
+        把 <span class="grad-text">DramaTV 画布 MCP</span>、<br />
+        Codex / Antigravity CLI 与本地素材库连成一体
+      </h1>
+      <p class="hero-sub">
+        面向 AI 短剧与 AI 视频创作者的本地桌面一体化工作台。把本地工程与 7 类素材库、多引擎智能体出词、云端画布原文建框与并发生成、以及零额度实时审片批量下载整合进同一个窗口，彻底告别来回切屏。
+      </p>
+      <div class="hero-cta">
+        <a class="btn btn-primary btn-lg" id="hero-dl" href="https://github.com/aluoaction-ai/AI-Video-Workbench/releases/download/v1.0.1/AI-Video-Workbench-Setup-1.0.1-x64.exe">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span id="hero-dl-label">下载 Windows x64 安装包（v1.0.1 · 99.6 MB）</span>
+        </a>
+        <a class="btn btn-lg" href="#quickstart">5 分钟快速上手</a>
+        <a class="btn btn-lg" href="https://github.com/aluoaction-ai/AI-Video-Workbench/blob/main/docs/README-%E4%BA%BA%E7%B1%BB%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E%E4%B9%A6.md" target="_blank" rel="noopener">完整使用说明书</a>
+      </div>
+      <div class="hero-meta">
+        <span>✓ 核心流程 0 CLI / API 额度</span>
+        <span>✓ 支持 14 家主流 API + 双 CLI + Gemini 伴生窗</span>
+        <span>✓ 纯本地 data 目录 · Windows DPAPI 加密</span>
+        <span>✓ 内置自动检查更新 · 开源可自查</span>
+      </div>
+    </section>
+
+    <!-- Interactive 3-Pane Studio Showcase -->
+    <section class="block container" id="preview">
+      <div class="sec-head">
+        <span class="sec-kicker">Interactive Preview</span>
+        <h2>三栏一体化桌面工作流，点选查看每个环节</h2>
+        <p>左栏管本地素材与整剧剧本，中栏写分镜、选线路、建框或并发生成，右栏智能体出词与实时审片自由切换。</p>
+      </div>
+
+      <div class="workflow-tabs" role="tablist" aria-label="工作流步骤预览">
+        <button type="button" class="wf-tab" role="tab" aria-selected="true" data-step="0">① 本地工程与 7 类资产</button>
+        <button type="button" class="wf-tab" role="tab" aria-selected="false" data-step="1">② 双 CLI / API 按剧本出词</button>
+        <button type="button" class="wf-tab" role="tab" aria-selected="false" data-step="2">③ MCP 原文建框与并发生成</button>
+        <button type="button" class="wf-tab" role="tab" aria-selected="false" data-step="3">④ 零额度审片与批量下载</button>
+      </div>
+
+      <div class="studio-window" aria-label="AI 视频工作台界面示意">
+        <div class="studio-topbar">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="studio-brand"><img src="workbench.png" alt="" />AI 视频工作台</span>
+            <span class="pill">📁 我的短剧</span>
+            <span class="pill accent">EP01</span>
+            <span class="pill">↻ 刷新目录（0 额度）</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="pill ok">🪙 项目余额 12,480</span>
+            <span class="pill">⚙️ 设置中心</span>
+          </div>
+        </div>
+
+        <div class="studio-grid">
+          <!-- Left Pane -->
+          <div class="pane active-pane" data-pane="left">
+            <div class="pane-head">
+              <span>📦 左栏 · 资产库 / 本集剧本</span>
+              <span class="pill ok">云端已对齐</span>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <span class="pill accent">全部 7 类</span>
+              <span class="pill">角色</span>
+              <span class="pill">场景</span>
+              <span class="pill">音色</span>
+              <span class="pill">视频</span>
+            </div>
+            <div class="asset-list">
+              <div class="asset-card selected">
+                <div class="asset-thumb t-char"><span>角色</span><span class="cloud-dot">☁ 已传</span></div>
+                <strong>女主-林夏</strong>
+              </div>
+              <div class="asset-card selected">
+                <div class="asset-thumb t-scene"><span>场景</span><span class="cloud-dot">☁ 已传</span></div>
+                <strong>雨夜天台</strong>
+              </div>
+              <div class="asset-card selected">
+                <div class="asset-thumb t-voice"><span>音色</span><span class="cloud-dot">☁ 已传</span></div>
+                <strong>林夏-冷静低声</strong>
+              </div>
+              <div class="asset-card">
+                <div class="asset-thumb t-video"><span>视频</span><span class="cloud-dot">☁ 已传</span></div>
+                <strong>转身动作参考</strong>
+              </div>
+            </div>
+            <div class="chat-bubble">📄 本集剧本：整剧 `.docx` 自动拆集已就绪，支持子剧本覆盖与上下集衔接预览。</div>
+          </div>
+
+          <!-- Center Pane -->
+          <div class="pane" data-pane="center">
+            <div class="pane-head">
+              <span>🎬 中栏 · 镜头分段与画布控制</span>
+              <span class="pill">镜01_第01段 · 最多20并发</span>
+            </div>
+            <div class="prompt-box">
+              雨夜霓虹闪烁，镜头从远景缓慢推进至 <span class="mention-chip">🖼 @[女主-林夏]</span> 侧脸特写，背景位于 <span class="mention-chip">🏙 @[雨夜天台]</span>，配音参考 <span class="mention-chip">🎧 @[林夏-冷静低声]</span>，细雨打湿肩头，电影冷暖对比光效。
+            </div>
+            <div class="preset-row">
+              <span class="pill accent">Seedance 2.5 · 海外</span>
+              <span class="pill">16:9 · 720p · 10s · 音频开</span>
+              <span class="pill ok">🪙 海外 42–48</span>
+            </div>
+            <div class="mock-actions">
+              <span class="mock-btn primary">▶ 确认生成视频</span>
+              <span class="mock-btn">🔗 建框连线（不扣费）</span>
+              <span class="mock-btn">⚙ 画布设置</span>
+            </div>
+          </div>
+
+          <!-- Right Pane -->
+          <div class="pane" data-pane="right">
+            <div class="pane-head">
+              <span id="right-pane-title">✨ 右栏 · 智能体出词 / 视频预览</span>
+              <span class="pill">双栏可分屏</span>
+            </div>
+            <div class="chat-bubble" id="right-agent-block">
+              <strong style="color:var(--text);">Codex CLI / Antigravity CLI / 14 家 API</strong><br />
+              已自动挂载 EP01 剧本 + 3 项已选素材 + 短剧镜头 Skill，流式输出分镜词并支持一键填入左侧目标镜头。
+            </div>
+            <div class="clip-row">
+              <span>🎞 镜01_第01段_v2.mp4</span>
+              <span class="pill ok">完成 · 弹窗/全屏</span>
+            </div>
+            <div class="clip-row">
+              <span>🎞 镜01_第02段_v1.mp4</span>
+              <span class="pill accent">本地片段 · EP01/素材</span>
+            </div>
+            <div class="mock-actions">
+              <span class="mock-btn">⬇ 多选批量下载</span>
+              <span class="mock-btn">🧩 整理画布</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="studio-footer">
+          <div style="display:flex;gap:12px;flex-wrap:wrap;">
+            <span>● 本地工作区</span>
+            <span>🔌 3 API 已启用</span>
+            <span>📦 DramaTV MCP 已授权</span>
+          </div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;">
+            <span>任务队列空闲</span>
+            <span class="pill ok">🇺🇸 US · 🇯🇵 JP 分流 · 出口稳定器</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="studio-callout" id="wf-callout">
+        <span><strong>① 本地工程与 7 类资产：</strong>绑定短剧目录后，按集自动归类角色、场景、道具、站位图、关键帧、音色、视频 7 大类素材，并与云端画布节点自动对齐标出绿云图标，整剧剧本一次导入毫秒拆集。</span>
+      </div>
+    </section>
+
+    <!-- Before vs After -->
+    <section class="block container">
+      <div class="sec-head">
+        <span class="sec-kicker">Why Workbench</span>
+        <h2>为什么 AI 短剧创作者不再来回切屏？</h2>
+        <p>把繁琐的资产核对、MCP 画布操作、审片下载交给本地代码 0 额度执行，让大模型只专注写出好提示词。</p>
+      </div>
+      <div class="compare-grid">
+        <div class="card">
+          <h3 style="margin:0;font-size:18px;">传统分散切屏工作流</h3>
+          <ul class="compare-list">
+            <li>❌ <span>在资源管理器、AI 聊天窗、网页画布和下载目录之间反复切换，节奏频频被打断。</span></li>
+            <li>❌ <span>同一个角色图反复重复上传，画布节点杂乱，不小心还会覆盖之前跑出来的成片。</span></li>
+            <li>❌ <span>整理目录、切分剧本、查任务状态都在对话里让 AI 做，白白消耗昂贵的 CLI / API 额度。</span></li>
+            <li>❌ <span>同时用多个海外 AI 工具时看不清真实代理出口，IP 漂移增加账号风控风险。</span></li>
+          </ul>
+        </div>
+        <div class="card card-highlight">
+          <h3 style="margin:0;font-size:18px;">AI 视频工作台一体化协同</h3>
+          <ul class="compare-list">
+            <li>✅ <span><strong>一屏三栏闭环：</strong>本地素材、整剧剧本、智能体出词、MCP 建框/生成与实时看片全部同屏联动。</span></li>
+            <li>✅ <span><strong>4 层防重 + 铁律不覆盖：</strong>自动识别云端已有资产，每次建框和生成一律新开节点，绝不覆盖旧视频。</span></li>
+            <li>✅ <span><strong>核心杂活 0 额度：</strong>目录扫描、剧本拆集、MCP 解析、状态轮询与看片下载全由本地代码直连完成。</span></li>
+            <li>✅ <span><strong>独立分流 + DPAPI 加密：</strong>双 CLI 独立代理端口、联动出口稳定器实时查看 IP，所有密钥本地加密不外传。</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 Core Features -->
+    <section class="block container" id="features">
+      <div class="sec-head">
+        <span class="sec-kicker">Core Capabilities</span>
+        <h2>六大核心能力，覆盖 AI 短剧全流程</h2>
+        <p>每一项功能均根据源码与真实短剧生产场景打磨，兼顾批量效率与防误扣费安全。</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feat-card">
+          <div class="feat-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+          </div>
+          <h3>DramaTV / Dramaly 画布 MCP 深度控制</h3>
+          <p>粘贴官方提示词或 MCP 网址即可 0 额度提取配置并拉起浏览器 OAuth 2.0 授权；支持一键匹配全部分集画布、检测读写权限、超 5 条素材自动分批补线、一键整理画布与按镜分组。</p>
+          <div class="tag-row">
+            <span class="tag">OAuth 2.0</span>
+            <span class="tag">原文建框 / 空白建框</span>
+            <span class="tag">最高 20 并发</span>
+          </div>
+        </article>
+
+        <article class="feat-card">
+          <div class="feat-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          </div>
+          <h3>Codex / Antigravity CLI + 14 家主流 API</h3>
+          <p>原生对接本机双 CLI（跟随本机订阅登录、加密多账号切换、查看 5 小时/每周官方额度）；内置四大协议与 14 家国际/国内/本地大模型预设（含 DeepSeek、Claude、OpenAI、Gemini、豆包、Qwen、Ollama 等）及 Gemini 网页伴生窗。</p>
+          <div class="tag-row">
+            <span class="tag">双 CLI 订阅联动</span>
+            <span class="tag">4 协议 14 家预设</span>
+            <span class="tag">Skill & 剪贴板贴图</span>
+          </div>
+        </article>
+
+        <article class="feat-card">
+          <div class="feat-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <h3>本地短剧工程 & 7 类资产库</h3>
+          <p>按集管理角色、场景、道具、站位图、关键帧、音色、视频（最高 110 MiB）7 类正式资产；自动比对云端已传节点并亮起绿云图标；整剧剧本（.txt / .md / .docx）一次导入毫秒拆集，输入框敲 <code>@</code> 即弹已选素材卡片。</p>
+          <div class="tag-row">
+            <span class="tag">7 类资产</span>
+            <span class="tag">4 层防重上传</span>
+            <span class="tag">整剧自动拆集</span>
+          </div>
+        </article>
+
+        <article class="feat-card">
+          <div class="feat-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          </div>
+          <h3>国内/海外线路、超长稿与紧凑报价</h3>
+          <p>按当前画布实时同步 Seedance 2.5 / Flash / 2.0 Fast、HappyWan、Wan 3.0、Kling 4.0 等模型参数；支持国内/海外线路与超 10,000 字长稿网页辅助同步，模型栏同排显示紧凑报价与上次建框快照，不同地区绝不混用。</p>
+          <div class="tag-row">
+            <span class="tag">国内/海外线路</span>
+            <span class="tag">超长稿同步</span>
+            <span class="tag">报价快照</span>
+          </div>
+        </article>
+
+        <article class="feat-card">
+          <div class="feat-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/><polygon points="10 7 15 10 10 13 10 7"/></svg>
+          </div>
+          <h3>零额度双源审片 & 三栏联动下载</h3>
+          <p>右栏同时支持「网站片段」与「本地片段」（自动学习各集素材文件夹规律）；居中弹窗与全屏无缝保留播放进度，点击网站成片自动在中间回显提示词、左侧高亮关联素材，支持多选一键批量下载。</p>
+          <div class="tag-row">
+            <span class="tag">网站 + 本地双源</span>
+            <span class="tag">居中弹窗 / 全屏</span>
+            <span class="tag">三栏回显</span>
+          </div>
+        </article>
+
+        <article class="feat-card">
+          <div class="feat-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <h3>多账号防风控、本地加密与自动更新</h3>
+          <p>支持为 Codex / Antigravity / 更新配置独立代理端口，联动 IP 出口稳定器实时查看出口地区与脱敏 IP；所有配置与 API Key 经 Windows DPAPI 加密存于本地 <code>data/</code>；内置三套日夜主题、60/120 FPS 与自动检查更新。</p>
+          <div class="tag-row">
+            <span class="tag">独立分流端口</span>
+            <span class="tag">Windows DPAPI</span>
+            <span class="tag">三套日夜主题</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 5-Minute Quickstart -->
+    <section class="block container" id="quickstart">
+      <div class="sec-head">
+        <span class="sec-kicker">Quick Start</span>
+        <h2>5 分钟跑通你的第一条 AI 短剧成片</h2>
+        <p>既支持零配置直接管理并观看本地视频，也支持 4 步打通完整云端画布协同。</p>
+      </div>
+
+      <div class="workflow-tabs" role="tablist" aria-label="上手路径切换">
+        <button type="button" class="wf-tab" role="tab" aria-selected="true" data-qs="full">完整协同流程（MCP + CLI / API）</button>
+        <button type="button" class="wf-tab" role="tab" aria-selected="false" data-qs="local">只看本地视频（0 配置直接用）</button>
+      </div>
+
+      <div class="qs-grid">
+        <div class="step-list" id="qs-full">
+          <div class="step-item">
+            <div class="step-num">1</div>
+            <div>
+              <h4>下载安装并启动工作台</h4>
+              <p>下载下方 <code>AI-Video-Workbench-Setup-1.0.1-x64.exe</code>，选择非系统盘安装（免管理员权限）。首次启动会自动进入 5 步快速入门向导。</p>
+            </div>
+          </div>
+          <div class="step-item">
+            <div class="step-num">2</div>
+            <div>
+              <h4>一键接入 DramaTV / Dramaly 画布 MCP</h4>
+              <p>打开 <strong>设置中心 → MCP 服务器 → 粘贴官方提示词一键添加 MCP</strong>，粘贴平台说明或 <code>https://www.dramaly.com/canvas-agent/mcp</code>，本地 0 额度解析后点击浏览器授权并同意。</p>
+            </div>
+          </div>
+          <div class="step-item">
+            <div class="step-num">3</div>
+            <div>
+              <h4>关联出词引擎、绑定本地工程与分集画布</h4>
+              <p>在 <strong>引擎与连接</strong> 关联本机 Codex / Antigravity CLI，或任选 14 家主流 API 填入密钥；顶栏 <strong>绑定本地工程</strong>，左栏导入整剧剧本，再点左侧 <strong>MCP 历史画布</strong> 匹配各集画布。</p>
+            </div>
+          </div>
+          <div class="step-item">
+            <div class="step-num">4</div>
+            <div>
+              <h4>选素材 → 出词 / 建框或生成 → 审片批量下载</h4>
+              <p>勾选素材后在右栏生成分镜词（或输入框直接敲 <code>@</code> 引用素材）；选好模型与参数，先点 <strong>「建框连线」</strong> 核对草稿与报价，或直接点 <strong>「确认生成视频」</strong> / <strong>「批量并发」</strong>，右栏自动同步审片与批量下载。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="step-list" id="qs-local" hidden>
+          <div class="step-item">
+            <div class="step-num">1</div>
+            <div>
+              <h4>安装启动并跳过全部外部组件</h4>
+              <p>运行 <code>AI-Video-Workbench-Setup-1.0.1-x64.exe</code> 安装启动。无需安装 Node.js / Codex / Antigravity CLI，也无需登录画布网站。</p>
+            </div>
+          </div>
+          <div class="step-item">
+            <div class="step-num">2</div>
+            <div>
+              <h4>绑定本地工程并指定视频目录</h4>
+              <p>顶栏点 <strong>「绑定本地工程」</strong> 选择短剧根目录，切换集数后在右侧 <strong>「视频预览 → 本地」</strong> 点击文件夹绑定本集视频目录（勾选学习规则后，切到下一集会自动沿用相同目录结构）。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 6px;font-size:16px;">推荐本地工程目录结构</h3>
+          <p style="margin:0;font-size:13px;color:var(--muted);">目录结构支持自定义映射，以下为开箱自动识别的最佳实践：</p>
+          <pre class="code-box">我的短剧/
+├── 公共资产/       # （可选）跨集共用角色、场景、音色
+├── EP01/
+│   ├── 资产/       # 角色 / 场景 / 道具 / 站位图 / 关键帧 / 音色 / 视频
+│   └── 素材/       # 本集已下载成片（右侧「本地」自动识别）
+├── EP02/
+│   ├── 资产/
+│   └── 素材/
+└── 整剧剧本.docx   # 上传一次即按集自动切分</pre>
+          <p style="margin:12px 0 0;font-size:12.5px;color:var(--muted);">
+            自动过滤 Premiere <code>.prproj</code>、缓存、日志与参考废图目录；选错目录可随时一键清空重绑，绝不删除硬盘文件。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download & Releases -->
+    <section class="block container" id="download">
+      <div class="sec-head">
+        <span class="sec-kicker">Official Releases</span>
+        <h2>正式版本下载与 SHA-256 校验</h2>
+        <p>所有安装包均托管于 GitHub Releases，纯本地运行、不含任何个人隐私数据，支持软件内自动检查更新。</p>
+      </div>
+
+      <div class="release-grid">
+        <!-- v1.0.1 -->
+        <article class="card card-highlight">
+          <div class="rel-head">
+            <div>
+              <h3 class="rel-title">v1.0.1 · 原文建框与紧凑报价</h3>
+              <span style="font-size:12.5px;color:var(--muted);">发布日期：2026-12-16 · Windows x64（推荐下载）</span>
+            </div>
+            <span class="pill ok">最新正式版 Latest</span>
+          </div>
+          <ul class="rel-bullets">
+            <li><strong>原文建框：</strong>镜头输入框写什么，建框就原样写入什么，不再往草稿正文附加识别码或参考列表。</li>
+            <li><strong>空白建框 & 只连已有素材：</strong>留空可点「空白建框」创建默认空视频节点；建框只连接画布已有素材，不擅自上传本地文件。</li>
+            <li><strong>紧凑报价快照：</strong>报价与模型参数同排显示，点击可展开查看完整区间、线路与上次建框快照，不同地区绝不混用。</li>
+            <li><strong>网页选择器修复：</strong>修复画布模型选择器加载慢或使用普通按钮时的识别问题。</li>
+          </ul>
+          <div class="dl-actions">
+            <a class="btn btn-primary" href="https://github.com/aluoaction-ai/AI-Video-Workbench/releases/download/v1.0.1/AI-Video-Workbench-Setup-1.0.1-x64.exe">⬇️ 下载安装包 Setup-1.0.1-x64.exe (99.6 MB)</a>
+            <a class="btn" href="https://github.com/aluoaction-ai/AI-Video-Workbench/releases/download/v1.0.1/AI-Video-Workbench-1.0.1-source.zip">源码 ZIP (2.28 MB)</a>
+            <a class="btn" href="https://github.com/aluoaction-ai/AI-Video-Workbench/releases/tag/v1.0.1" target="_blank" rel="noopener">GitHub Release 页</a>
+          </div>
+          <details class="hash-details">
+            <summary>查看 v1.0.1 SHA-256 校验值与校验命令</summary>
+            <div class="hash-row mono">
+              <div><strong>Setup-1.0.1-x64.exe:</strong><br/>e0176922a73b2461e55b26c71186506a98d56fa65b22e25c51c7aad4d01681d9</div>
+              <div><strong>1.0.1-source.zip:</strong><br/>c271be72c5da861e850c6b9059478a9d15fe042d5d9a7dd0b375355c278cb9e0</div>
+              <div>
+                <button type="button" class="btn btn-sm" data-copy="certutil -hashfile AI-Video-Workbench-Setup-1.0.1-x64.exe SHA256">复制 PowerShell / CMD 校验命令</button>
+              </div>
+            </div>
+          </details>
+        </article>
+
+        <!-- v1.0.0 -->
+        <article class="card">
+          <div class="rel-head">
+            <div>
+              <h3 class="rel-title">v1.0.0 · 首个正式发布版</h3>
+              <span style="font-size:12.5px;color:var(--muted);">发布日期：2026-12-16 · Windows x64</span>
+            </div>
+            <span class="pill">历史正式版</span>
+          </div>
+          <ul class="rel-bullets">
+            <li><strong>正式版里程碑起点：</strong>完整的三栏桌面工作台、本地 7 类资产管理、双 CLI + 14 家主流 API 出词与 DramaTV MCP 深度协同。</li>
+            <li><strong>国内/海外线路与超长稿：</strong>支持 Seedance 2.5 / Flash / 2.0 Fast 地区线路选择与超 10,000 字长稿网页辅助同步。</li>
+            <li><strong>稳定视频预览：</strong>封面缩略图随面板宽度平滑缩放，修复滚动条导致的封面闪烁，轮询自动复用封面。</li>
+            <li><code>v1.0.0</code> 用户可直接在软件内「设置中心 → 软件更新」一键升级至 <code>v1.0.1</code>。</li>
+          </ul>
+          <div class="dl-actions">
+            <a class="btn" href="https://github.com/aluoaction-ai/AI-Video-Workbench/releases/download/v1.0.0/AI-Video-Workbench-Setup-1.0.0-x64.exe">⬇️ Setup-1.0.0-x64.exe (99.6 MB)</a>
+            <a class="btn" href="https://github.com/aluoaction-ai/AI-Video-Workbench/releases/download/v1.0.0/AI-Video-Workbench-1.0.0-source.zip">源码 ZIP</a>
+            <a class="btn" href="https://github.com/aluoaction-ai/AI-Video-Workbench/releases/tag/v1.0.0" target="_blank" rel="noopener">Release 页</a>
+          </div>
+          <details class="hash-details">
+            <summary>查看 v1.0.0 SHA-256 校验值</summary>
+            <div class="hash-row mono">
+              <div><strong>Setup-1.0.0-x64.exe:</strong><br/>17c687130c949b1210b8b0a06dfe9e18eef75a386adcbaaf259871443d419b09</div>
+              <div><strong>1.0.0-source.zip:</strong><br/>f143a1e15d4264b91125aac4b20b2109e6eea5915fca4290fad5b119f91d0e2f</div>
+            </div>
+          </details>
+        </article>
+      </div>
+
+      <div class="notice-box">
+        <strong>🛡️ 关于未签名安装包与升级提示：</strong>
+        本软件为个人开源免费项目（MIT 协议），安装包暂未购买商业代码签名证书。首次运行时 Windows SmartScreen 可能会提示「未知发布者」，核对上方 SHA-256 校验值一致后点击 <strong>「更多信息」→「仍要运行」</strong> 即可。覆盖升级前请先完全退出工作台，沿用原安装路径并保留原目录中的 <code>data/</code> 文件夹，所有工程与配置不会丢失。
+      </div>
+    </section>
+
+    <!-- Boundaries & FAQ -->
+    <section class="block container" id="faq">
+      <div class="sec-head">
+        <span class="sec-kicker">Transparency & FAQ</span>
+        <h2>DramaTV MCP 能力边界与常见问题</h2>
+        <p>坦诚说明每一项能力的支持范围，帮你用得更安心、更省心。</p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>功能项</th>
+              <th>支持状态</th>
+              <th>说明</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>本地图片 / 音频 / 视频防重上传至分集画布</td>
+              <td style="color:var(--ok);">✅ 完整支持</td>
+              <td>4 层防重锁 + 无后缀云端比对 + 超 5 MB PNG 内存压缩</td>
+            </tr>
+            <tr>
+              <td>原文建框连线 / 空白建框（不提交扣费）</td>
+              <td style="color:var(--ok);">✅ 完整支持</td>
+              <td>超 5 条素材自动分批补线并回读核验；支持国内/海外线路与超长稿网页辅助同步</td>
+            </tr>
+            <tr>
+              <td>单段秒发 / 最高 20 段批量并发生成</td>
+              <td style="color:var(--ok);">✅ 完整支持</td>
+              <td>始终新开画布视频窗口不覆盖旧片，默认开启提交前二次确认</td>
+            </tr>
+            <tr>
+              <td>零额度实时审片、三栏回显与批量下载</td>
+              <td style="color:var(--ok);">✅ 完整支持</td>
+              <td>历史浏览与智能体工具严格只读；支持居中弹窗与全屏观看</td>
+            </tr>
+            <tr>
+              <td>彻底删除远端画布上的视频 / 图片节点</td>
+              <td style="color:var(--warn);">❌ 请在网页端操作</td>
+              <td>平台 MCP 未开放删节点接口时，工作台仅提供「从本地列表隐藏」（不改动远端画布）</td>
+            </tr>
+            <tr>
+              <td>直接刷出「已归档」团队项目</td>
+              <td style="color:var(--warn);">⚠️ 粘贴链接 / ID</td>
+              <td>可在「MCP 历史画布」直接粘贴已归档项目的 URL 或 ID 打开查看</td>
+            </tr>
+            <tr>
+              <td>撤销已提交扣费的视频生成任务</td>
+              <td style="color:var(--warn);">❌ 平台不支持</td>
+              <td>提交生成即扣费不可撤销；建议先用「建框连线」核对正文与报价后再提交</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="faq-grid">
+        <details class="faq" open>
+          <summary>软件收费吗？需要联网上传我的剧本和素材吗？</summary>
+          <p>软件完全免费开源（MIT 协议）。所有工程配置、剧本记录、API Key 和 OAuth 令牌均仅保存在你电脑安装目录的 <code>data/</code> 文件夹内（敏感密钥经 Windows DPAPI 加密），工作台本身没有任何云端账号或后台收集服务。</p>
+        </details>
+        <details class="faq" open>
+          <summary>我没有安装 Codex 或 Antigravity CLI，也能使用吗？</summary>
+          <p>可以！如果只管理工程和看本地视频，不需要任何 CLI 或 API；如果需要 AI 出词，直接在「设置中心 → 引擎与连接」选择 DeepSeek、豆包、通义千问、Claude、OpenAI、Gemini、本地 Ollama 等任意 API 即可，也可一键呼出 Gemini 伴生窗。</p>
+        </details>
+        <details class="faq">
+          <summary>「建框连线」和「确认生成视频」有什么区别？</summary>
+          <p><strong>建框连线</strong> 只在云端画布新建视频草稿节点、连好已有素材并写入提示词和参数，<strong>绝不提交生成、不扣积分</strong>；确认无误后你可以在网页点生成，或直接在工作台点击 <strong>确认生成视频</strong> / <strong>批量并发</strong>。</p>
+        </details>
+        <details class="faq">
+          <summary>为什么点击「建框连线」没有自动上传本地新素材？</summary>
+          <p>从 <code>v1.0.1</code> 起，为避免误传未定稿文件，建框连线与空白建框严格只连接本集画布中<strong>已有的素材</strong>。未上传的本地素材可在左栏资产库手动一键批量防重上传（或手动勾选「自动上传」开关，默认关闭）。</p>
+        </details>
+        <details class="faq">
+          <summary>同步国内/海外线路或网页报价时提示找不到画布怎么办？</summary>
+          <p>请确认已在 Chrome 或 Edge 登录打开了对应工程与集数的 Dramaly 画布，并保持该标签页为当前浏览器窗口的前台标签（请勿同时打开两个完全相同的画布标签页）。</p>
+        </details>
+        <details class="faq">
+          <summary>如何从 v1.0.0 升级到 v1.0.1？数据会丢吗？</summary>
+          <p>不会丢失。<code>v1.0.0</code> 用户可直接打开「设置中心 → 软件更新」一键检查并下载安装；若手动覆盖安装，退出软件后选择原目录并保留 <code>data/</code> 文件夹即可。</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container foot-inner">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <img src="workbench.png" width="32" height="32" style="border-radius:8px;" alt="AI 视频工作台" />
+        <div>
+          <strong style="color:var(--text);">AI 视频工作台（AI Video Workbench）</strong><br />
+          <span>开源 MIT 协议 · Windows x64 本地桌面工作台</span>
+        </div>
+      </div>
+      <div class="foot-links">
+        <a href="https://github.com/aluoaction-ai/AI-Video-Workbench" target="_blank" rel="noopener">GitHub 源码</a>
+        <a href="https://github.com/aluoaction-ai/AI-Video-Workbench/releases" target="_blank" rel="noopener">历史发行版</a>
+        <a href="https://github.com/aluoaction-ai/AI-Video-Workbench/blob/main/docs/README-%E4%BA%BA%E7%B1%BB%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E%E4%B9%A6.md" target="_blank" rel="noopener">完整说明书</a>
+        <a href="https://github.com/aluoaction-ai/AI-Video-Workbench/issues" target="_blank" rel="noopener">反馈与建议</a>
+        <a href="https://github.com/aluoaction-ai/app-exit-router" target="_blank" rel="noopener">配套：IP 出口稳定器</a>
+        <button type="button" class="btn btn-sm" data-copy="aluo0625@qq.com">联系作者：aluo0625@qq.com</button>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const savedTheme = localStorage.getItem('wb-release-theme');
+      if (savedTheme && ['dawn-dark', 'dawn-light', 'forest-light', 'sand-dark'].includes(savedTheme)) {
+        root.setAttribute('data-theme', savedTheme);
+      }
+
+      const themeBtns = document.querySelectorAll('[data-set-theme]');
+      function syncThemeBtns() {
+        const cur = root.getAttribute('data-theme');
+        themeBtns.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.setTheme === cur)));
+      }
+      syncThemeBtns();
+      themeBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const next = btn.dataset.setTheme;
+          root.setAttribute('data-theme', next);
+          try { localStorage.setItem('wb-release-theme', next); } catch (e) {}
+          syncThemeBtns();
+        });
+      });
+
+      // Interactive 3-pane workflow tabs
+      const steps = [
+        {
+          pane: 'left',
+          html: '<strong>① 本地工程与 7 类资产：</strong>绑定短剧目录后，按集自动归类角色、场景、道具、站位图、关键帧、音色、视频 7 大类素材，并与云端画布节点自动对齐标出绿云图标，整剧剧本一次导入毫秒拆集。'
+        },
+        {
+          pane: 'right',
+          html: '<strong>② 双 CLI / API 按剧本出词：</strong>在右栏直接调用本机 Codex / Antigravity CLI、14 家主流大模型 API 或 Gemini 伴生窗，自动挂载本集剧本、勾选资产与自定义 Skill 规则，出词后一键填入目标镜头。'
+        },
+        {
+          pane: 'center',
+          html: '<strong>③ MCP 原文建框与并发生成：</strong>中栏敲 <code>@</code> 插入已选素材小卡；点「建框连线」不扣费准备草稿并同步国内/海外线路与紧凑报价，或点「确认生成视频」/「批量并发」最高 20 段同时提交、新开窗口不覆盖。'
+        },
+        {
+          pane: 'right',
+          html: '<strong>④ 零额度审片与批量下载：</strong>右栏 0 额度同步网站成片与本地片段，支持居中弹窗、全屏播放、点击视频三栏联动回显提示词与素材，以及多选一键批量下载到桌面或指定文件夹。'
+        }
+      ];
+      const wfTabs = document.querySelectorAll('[data-step]');
+      const panes = document.querySelectorAll('[data-pane]');
+      const callout = document.getElementById('wf-callout');
+      wfTabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          const idx = Number(tab.dataset.step);
+          wfTabs.forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+          panes.forEach(p => p.classList.toggle('active-pane', p.dataset.pane === steps[idx].pane));
+          if (callout) callout.innerHTML = '<span>' + steps[idx].html + '</span>';
+        });
+      });
+
+      // Quickstart path switcher
+      const qsTabs = document.querySelectorAll('[data-qs]');
+      const qsFull = document.getElementById('qs-full');
+      const qsLocal = document.getElementById('qs-local');
+      qsTabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          const mode = tab.dataset.qs;
+          qsTabs.forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+          if (qsFull && qsLocal) {
+            qsFull.hidden = mode !== 'full';
+            qsLocal.hidden = mode !== 'local';
+          }
+        });
+      });
+
+      // Toast & Copy helper
+      const toast = document.getElementById('toast');
+      let toastTimer = 0;
+      function showToast(msg) {
+        if (!toast) return;
+        toast.textContent = msg;
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+      }
+      document.querySelectorAll('[data-copy]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const text = btn.dataset.copy || '';
+          try {
+            await navigator.clipboard.writeText(text);
+            showToast('已复制到剪贴板');
+          } catch (e) {
+            showToast('复制失败，请手动选中复制');
+          }
+        });
+      });
+
+      // Graceful latest release sync (keeps v1.0.1 static fallback if offline / rate-limited)
+      fetch('https://api.github.com/repos/aluoaction-ai/AI-Video-Workbench/releases/latest', {
+        headers: { 'Accept': 'application/vnd.github+json' }
+      })
+        .then(r => (r.ok ? r.json() : null))
+        .then(rel => {
+          if (!rel || !rel.tag_name || !Array.isArray(rel.assets)) return;
+          const exe = rel.assets.find(a => /\.exe$/i.test(a.name));
+          if (!exe || !exe.browser_download_url) return;
+          const ver = rel.tag_name;
+          const mb = (exe.size / (1024 * 1024)).toFixed(1);
+          const navVer = document.getElementById('nav-ver');
+          const badge = document.getElementById('hero-badge-text');
+          const heroDl = document.getElementById('hero-dl');
+          const heroLabel = document.getElementById('hero-dl-label');
+          const navDl = document.getElementById('nav-dl');
+          if (navVer) navVer.textContent = ver;
+          if (badge) badge.textContent = ver + ' 正式版已发布 · Windows x64 · MIT 开源免费';
+          if (heroDl) heroDl.href = exe.browser_download_url;
+          if (navDl) navDl.href = exe.browser_download_url;
+          if (heroLabel) heroLabel.textContent = '下载 Windows x64 安装包（' + ver + ' · ' + mb + ' MB）';
+        })
+        .catch(() => {});
+    })();
+  </script>
+</body>
+</html>
